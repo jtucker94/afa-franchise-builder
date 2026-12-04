@@ -90,3 +90,19 @@
   #screen-hub #hub-nav.hub-bar .hm-top { width: 100%; justify-content: space-between; }
   #screen-hub #hub-nav.hub-bar .hm-play { margin-left: 0; }
 }
+
+/* Quick sim row + simulated play-by-play log (v0.1.45) */
+.quick-sim { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 0; padding: 8px 10px; border: 1px solid var(--line, rgba(255,255,255,.1)); border-radius: 10px; background: rgba(255,255,255,.03); }
+.quick-sim label { font-weight: 700; letter-spacing: .08em; text-transform: uppercase; font-size: 12px; color: var(--gold-2, #f0c14a); }
+.quick-sim select { min-height: 40px; border-radius: 8px; padding: 4px 8px; background: #0f1722; color: inherit; border: 1px solid rgba(255,255,255,.18); max-width: 100%; }
+.quick-sim .btn { min-height: 40px; }
+.play-log h4 { margin: 10px 0 6px; display: flex; align-items: center; gap: 8px; }
+.play-log .sim-tag { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; padding: 2px 6px; border-radius: 6px; background: rgba(240,193,74,.15); color: #f0c14a; }
+.play-log ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.play-log li { display: grid; grid-template-columns: 40px 64px 1fr; gap: 8px; align-items: baseline; padding: 6px 8px; border-radius: 8px; background: rgba(255,255,255,.04); font-size: 13px; }
+.play-log .pl-tag { font-weight: 800; font-size: 11px; text-align: center; border-radius: 5px; padding: 1px 0; background: rgba(255,255,255,.1); }
+.play-log .pl-td .pl-tag { background: #2e8b57; color: #fff; } .play-log .pl-fg .pl-tag { background: #3a6ea5; color: #fff; }
+.play-log .pl-int .pl-tag, .play-log .pl-fum .pl-tag { background: #b8281c; color: #fff; } .play-log .pl-inj .pl-tag { background: #8a5a00; color: #fff; }
+.play-log .pl-when { color: var(--muted, #9aa7b8); font-size: 12px; font-variant-numeric: tabular-nums; }
+.play-log em { color: var(--muted, #9aa7b8); font-style: normal; font-size: 12px; white-space: nowrap; }
+@media (max-width: 520px) { .play-log li { grid-template-columns: 36px 1fr; } .play-log .pl-when { display: none; } }

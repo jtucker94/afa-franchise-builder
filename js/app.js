@@ -239,8 +239,36 @@
         state: state,
         ui: snapshotUi()
       };
-      localStorage.setItem(STORAGE, JSON.stringify(payload));
-    } catch (e) { /* ignore quota */ }
+      // v0.1.45: full play-by-play (~2 MB a game) and replay timelines are rebuilt on
+      // demand, so they never go into localStorage. Before this, one simulated week
+      // pushed the save past the browser quota and every later save silently failed,
+      // so a reload jumped back to the last good save (week 1).
+      const user = state.userTeamId;
+      const levels = [
+        function (k, v) { return k === "pbp" || k === "timeline" ? undefined : v; },
+        function (k, v) {
+          if (k === "pbp" || k === "timeline") return undefined;
+          if ((k === "box" || k === "statRows") && this && this.home && this.home !== user && this.away !== user) return undefined;
+          return v;
+        },
+        function (k, v) { return k === "pbp" || k === "timeline" || k === "box" || k === "statRows" ? undefined : v; }
+      ];
+      let saved = false;
+      let lastErr = null;
+      for (let i = 0; i < levels.length && !saved; i++) {
+        const lvl = levels[i];
+        try {
+          const raw = JSON.stringify(payload, function (k, v) { return lvl.call(this, k, v); });
+          localStorage.setItem(STORAGE, raw);
+          saved = true;
+          state.saveTrim = i;
+        } catch (e) { lastErr = e; }
+      }
+      if (!saved) {
+        console.warn("AFA save failed", lastErr);
+        if (!save._warned) { save._warned = true; try { toast("Save failed: browser storage is full. Progress since the last save may be lost."); } catch (e) {} }
+      }
+    } catch (e) { console.warn("AFA save error", e); }
   }
 
   function load() {
@@ -3725,6 +3753,7 @@
     g.totals = result.totals;
     g.overtime = !!(result.totals && result.totals.overtime) || (result.plays || []).some((p) => p.period > 4 || p.quarter > 4);
     if (isUserGame) state.lastWatchedGame = g;
+    try { g.playLog = buildPlayLog(result, g); } catch (e) { g.playLog = null; }
 
     g.statRows = window.AFAFranchise ? AFAFranchise.statRows([].concat(
       (result.playerStatLines && result.playerStatLines.home) || [],
@@ -4466,6 +4495,35 @@
     return g;
   }
 
+  // Short simulated play-by-play summary kept with each game (and in the save):
+  // scoring plays, turnovers, big plays, injuries. Simulated AFA events only.
+  function buildPlayLog(result, g) {
+    const plays = (result && result.plays) || [];
+    const name = (side) => { const t = teamById(side === "home" ? g.home : g.away); return t ? t.abbr || t.nick : side; };
+    const clock = (sec) => { sec = Math.max(0, sec | 0); return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0"); };
+    const lines = [];
+    plays.forEach((p) => {
+      if (!p) return;
+      const score = p.touchdown || (p.fg && p.made !== false && p.fgGood !== false && p.points !== 0) || p.safety;
+      const key = score || p.interception || p.fumble || (Math.abs(p.yards || 0) >= 30 && !p.punt && !p.kickoff);
+      if (!key) return;
+      const tag = p.touchdown ? "TD" : p.fg ? "FG" : p.safety ? "SAF" : p.interception ? "INT" : p.fumble ? "FUM" : "BIG";
+      const text = String(p.label || p.text || p.desc || "").replace(/\s+/g, " ").trim();
+      if (!text) return;
+      lines.push({ q: p.quarter || p.period || null, clock: p.clockBefore != null ? clock(p.clockBefore) : "", team: name(p.side), tag: tag,
+        text: text.slice(0, 140), score: p.homeScore != null ? name("away") + " " + p.awayScore + " · " + name("home") + " " + p.homeScore : "" });
+    });
+    const inj = ((result && result.injuries) || []).slice(0, 4).map((x) => ({ q: x.quarter || null, clock: "", team: "", tag: "INJ",
+      text: String((x.name || (x.player && x.player.name) || (playerById(x.playerId || x.id) || {}).name || "A player") + " injured" + (x.injury || x.type ? " (" + (x.injury || x.type) + ")" : "") + (x.gamesOut || x.games ? ", out " + (x.gamesOut || x.games) + " wk" : "")), score: "" }));
+    return lines.slice(0, 14).concat(inj);
+  }
+  function playLogHtml(g) {
+    const log = g && g.playLog;
+    if (!log || !log.length) return "";
+    return `<div class="play-log"><h4>Play-by-play <span class="sim-tag">Simulated</span></h4><ol>${log.map((l) =>
+      `<li class="pl-${l.tag.toLowerCase()}"><span class="pl-tag">${l.tag}</span><span class="pl-when">${l.q ? "Q" + l.q : ""} ${l.clock}</span><span class="pl-text">${l.team ? "<b>" + l.team + "</b> " : ""}${l.text}${l.score ? ` <em>${l.score}</em>` : ""}</span></li>`).join("")}</ol></div>`;
+  }
+
   function boxScoreTable(g) {
     const rows = g.statRows || [];
     if (!rows.length) return `<p class="help">Simulated final: no player lines were stored for this game.</p>`;
@@ -4529,12 +4587,13 @@
       <div id="gamedayMount"></div>`;
     if (g && g.timeline && (g.timeline.events || g.timeline).length && ui.replayView !== "off") {
       body += `<div class="panel" style="margin-top:12px"><div class="panel-h"><strong>Last watched · ${displayName(teamById(g.home))} ${g.hs}–${g.as} ${displayName(teamById(g.away))}</strong> · ${ui.replayView}</div>
-        <div class="panel-b"><canvas id="gameday-replay" width="960" height="540" style="width:100%;background:#0a1a10;border-radius:8px"></canvas></div></div>`;
+        <div class="panel-b"><canvas id="gameday-replay" width="960" height="540" style="width:100%;background:#0a1a10;border-radius:8px"></canvas>${playLogHtml(g)}</div></div>`;
     } else if (g) {
       body += `<div class="panel" style="margin-top:12px"><div class="panel-b">
         <strong>${displayName(teamById(g.home))} ${g.hs}–${g.as} ${displayName(teamById(g.away))}</strong>
         <p class="help">Simulated AFA result. ${ui.replayView === "off" ? "Replay is off, so this is the box score only." : "No timeline yet. Watch the next slate game for the play-by-play."}</p>
         ${boxScoreTable(g)}
+        ${playLogHtml(g)}
       </div></div>`;
     } else {
       body += `<p class="help">Click <strong>Watch next slate game</strong> to sim your upcoming matchup with a full timeline.</p>`;
@@ -4638,6 +4697,12 @@
       <span class="help">${place}${state.seasonDone && view === SEASON_WEEKS ? " · Season final" : ""} · ${week.length} games${byes.length ? " · Byes: " + byes.map((id) => teamById(id).abbr).join(", ") : ""}</span>
       ${simHere ? '<button type="button" class="btn btn-sm btn-live" id="btn-slate-sim">Simulate this week</button>' : ""}
     </div>
+    ${!state.seasonDone && state.schedule && state.schedule.length ? `<div class="quick-sim">
+      <label for="quick-sim-week">Quick sim</label>
+      <select id="quick-sim-week">${Array.from({ length: SEASON_WEEKS - current + 1 }, (_, i) => current + i).map((w) => `<option value="${w}">${w === SEASON_WEEKS ? "Through week " + w + " (season end)" : "Through week " + w}</option>`).join("")}</select>
+      <button type="button" class="btn btn-sm btn-primary" id="btn-quick-sim">Go</button>
+      <span class="help">Simulated AFA games. Stops early if the season ends.</span>
+    </div>` : ""}
       <div class="slate" style="margin-top:12px">
         ${week.map((g) => {
           const h = teamById(g.home); const a = teamById(g.away);
@@ -4650,7 +4715,29 @@
             <div class="side ${hw ? "winner" : ""}"><div class="nm">${logoImg(h, "sm")} ${h.city} ${h.nick}</div><div class="sc">${g.played ? g.hs : ""}</div></div>
           </div>`;
         }).join("")}
-      </div>`;
+      </div>
+      ${(() => { const mine = week.find((g) => g.played && state.userTeamId && (g.home === state.userTeamId || g.away === state.userTeamId)); return mine && mine.playLog && mine.playLog.length ? `<div class="panel" style="margin-top:12px"><div class="panel-b">${playLogHtml(mine)}</div></div>` : ""; })()}`;
+  }
+
+  // Quick sim: simulate whole weeks through week n (inclusive) without opening each game.
+  function simToWeek(n) {
+    n = Math.max(1, Math.min(SEASON_WEEKS, Number(n) || state.week));
+    let guard = 0;
+    const start = state.week;
+    while (!state.seasonDone && state.week <= n && guard < 25) {
+      const week = state.schedule[state.week - 1];
+      if (!week) break;
+      week.forEach((g) => { if (!g.played) simGame(g); });
+      if (state.week >= SEASON_WEEKS) { state.seasonDone = true; endSeasonRecalibrate(); break; }
+      state.week += 1;
+      guard += 1;
+      try { shopCpuWeek(); } catch (e) {}
+    }
+    save();
+    toast(state.seasonDone ? "Regular season complete. Simulated results." : "Simulated weeks " + start + "–" + (state.week - 1) + ". Simulated results.");
+    ui.slateWeek = state.seasonDone ? SEASON_WEEKS : state.week;
+    ui.hubTab = state.seasonDone ? "standings" : "slate";
+    renderHub();
   }
 
   function renderRosterHTML(team) {
@@ -5157,6 +5244,12 @@
         renderHub();
       };
     });
+    const qs = $("btn-quick-sim");
+    if (qs) qs.onclick = () => {
+      const sel = $("quick-sim-week");
+      qs.disabled = true; qs.textContent = "Simming…";
+      setTimeout(() => simToWeek(sel ? sel.value : state.week), 30);
+    };
     const slateSim = $("btn-slate-sim");
     if (slateSim) slateSim.onclick = () => simWeek();
     document.querySelectorAll("[data-home-tab]").forEach((b) => {
