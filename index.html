@@ -18,6 +18,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=IBM+Plex+Mono:wght@500;700&family=IBM+Plex+Sans:wght@400;600;700&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css?v=055">
   <link rel="stylesheet" href="css/mobile.css?v=055">
+  <link rel="stylesheet" href="css/hub-menu.css?v=055">
   <link rel="stylesheet" href="css/broadcast.css?v=055">
   <link rel="stylesheet" href="stadiums/stadium.css?v=055">
   <link rel="stylesheet" href="dynasty/dynasty.css?v=055">
@@ -300,36 +301,24 @@
         <button class="btn btn-sm btn-live" id="btn-sim-now" type="button">Simulate</button>
         <button class="btn btn-sm btn-danger" id="btn-hub-reset">Reset save</button>
       </header>
-      <nav class="hub-nav" id="hub-nav" aria-label="League menu">
+      <nav class="hub-nav hub-bar" id="hub-nav" aria-label="League menu">
         <button class="btn btn-sm btn-draft-tab" id="btn-hub-draft-room" type="button" hidden><span class="hub-nav-text">Draft Room</span></button>
-        <button class="btn btn-sm" data-tab="home" type="button"><span class="hub-nav-text">League Home</span></button>
-        <details class="nav-drop">
-          <summary class="btn btn-sm">Team</summary>
-          <div class="nav-drop-panel">
-            <button class="btn btn-sm" data-tab="roster" type="button"><span class="hub-nav-text">Roster</span></button>
-            <button class="btn btn-sm" data-tab="lineup" type="button"><span class="hub-nav-text">Depth Chart</span></button>
-          </div>
-        </details>
-        <button class="btn btn-sm" data-tab="players" type="button"><span class="hub-nav-text">Players</span></button>
-        <details class="nav-drop">
-          <summary class="btn btn-sm">Front Office</summary>
-          <div class="nav-drop-panel">
-            <button class="btn btn-sm" data-tab="trades" type="button"><span class="hub-nav-text">Trades</span></button>
-            <button class="btn btn-sm" data-tab="signings" type="button"><span class="hub-nav-text">Free Agency</span></button>
-          </div>
-        </details>
-        <details class="nav-drop">
-          <summary class="btn btn-sm">League</summary>
-          <div class="nav-drop-panel">
-            <button class="btn btn-sm" data-tab="slate" type="button"><span class="hub-nav-text">Schedule</span></button>
-            <button class="btn btn-sm" data-tab="standings" type="button"><span class="hub-nav-text">Standings</span></button>
-            <button class="btn btn-sm" data-tab="stadium" type="button"><span class="hub-nav-text">Stadium</span></button>
-            <button class="btn btn-sm" data-tab="dynasty" type="button"><span class="hub-nav-text">Dynasty</span></button>
-            <button class="btn btn-sm" data-tab="gameday" type="button"><span class="hub-nav-text">Game Day</span></button>
-            <button class="btn btn-sm" data-tab="college" type="button"><span class="hub-nav-text">College Scouting</span></button>
-          </div>
-        </details>
-        <button class="btn btn-sm" data-tab="sim" type="button"><span class="hub-nav-text">Play Week</span></button>
+        <button class="btn btn-sm hm-top" data-tab="home" type="button"><span class="hub-nav-text">Home</span></button>
+        <button class="btn btn-sm hm-top" data-tab="culture" data-menu="team" aria-haspopup="menu" aria-expanded="false" type="button"><span class="hub-nav-text">Team</span><span class="hm-caret" aria-hidden="true"></span></button>
+        <button class="btn btn-sm hm-top" data-tab="slate" data-menu="schedule" aria-haspopup="menu" aria-expanded="false" type="button"><span class="hub-nav-text">Schedule</span><span class="hm-caret" aria-hidden="true"></span></button>
+        <button class="btn btn-sm hm-top" data-tab="standings" data-menu="league" aria-haspopup="menu" aria-expanded="false" type="button"><span class="hub-nav-text">League</span><span class="hm-caret" aria-hidden="true"></span></button>
+        <button class="btn btn-sm hm-top" data-tab="roster" data-menu="roster" aria-haspopup="menu" aria-expanded="false" type="button"><span class="hub-nav-text">Roster</span><span class="hm-caret" aria-hidden="true"></span></button>
+        <button class="btn btn-sm hm-top hm-play" data-tab="sim" type="button"><span class="hub-nav-text">Play Week</span></button>
+        <div class="hm-hidden" hidden>
+          <button class="btn btn-sm" data-tab="lineup" type="button">Depth Chart</button>
+          <button class="btn btn-sm" data-tab="trades" type="button">Trade</button>
+          <button class="btn btn-sm" data-tab="signings" type="button">Free Agency</button>
+          <button class="btn btn-sm" data-tab="players" type="button">Players</button>
+          <button class="btn btn-sm" data-tab="stadium" type="button">Stadium</button>
+          <button class="btn btn-sm" data-tab="dynasty" type="button">Dynasty</button>
+          <button class="btn btn-sm" data-tab="gameday" type="button">Game Day</button>
+          <button class="btn btn-sm" data-tab="college" type="button">College Scouting</button>
+        </div>
       </nav>
       <div class="workspace" id="hub-body"></div>
     </section>
@@ -384,6 +373,7 @@
   <script src="js/sortable-tables.js?v=055"></script>
   <script src="js/player-attrs.js?v=055"></script>
   <script src="js/trade-desk.js?v=055"></script>
+  <script src="js/hub-menu.js?v=055"></script>
   <script src="js/app.js?v=055"></script>
 </body>
 </html>

@@ -4040,6 +4040,7 @@
     document.querySelectorAll("#hub-nav [data-tab]").forEach((b) => {
       b.classList.toggle("on", b.getAttribute("data-tab") === ui.hubTab);
     });
+    if (window.AFAHubMenu) { try { AFAHubMenu.sync(ui.hubTab); } catch (e) {} }
 
     const body = $("hub-body");
     if (ui.hubTab === "home") body.innerHTML = renderLeagueHomeHTML(vt);

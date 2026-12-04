@@ -15,6 +15,7 @@ const SHELL_URLS = [
   "./assets/gm-franchise-builder-logo.jpg",
   "./css/style.css?v=055",
   "./css/mobile.css?v=055",
+  "./css/hub-menu.css?v=055",
   "./css/broadcast.css?v=055",
   "./stadiums/stadium.css?v=055",
   "./dynasty/dynasty.css?v=055",
@@ -66,6 +67,7 @@ const SHELL_URLS = [
   "./js/sortable-tables.js?v=055",
   "./js/player-attrs.js?v=055",
   "./js/trade-desk.js?v=055",
+  "./js/hub-menu.js?v=055",
   "./js/app.js?v=055"
 ];
 
