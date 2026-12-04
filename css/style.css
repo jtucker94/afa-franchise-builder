@@ -1671,8 +1671,11 @@ body.save-cta-hover .save-fab:not(:hover):not(:focus-visible) {
   inset: 0;
   z-index: 60;
   display: grid;
-  place-items: center;
-  padding: 28px 16px;
+  justify-items: center;
+  align-content: start;
+  overflow-y: auto;
+  /* clear the fixed news ticker so "Continue to season hub" is never hidden under it */
+  padding: 28px 16px calc(var(--rnt-h, 64px) + var(--rnt-bottom, 0px) + 20px);
   background:
     radial-gradient(ellipse at 50% 30%, rgba(201,162,39,0.22), transparent 50%),
     rgba(5,7,12,0.92);
@@ -1680,6 +1683,7 @@ body.save-cta-hover .save-fab:not(:hover):not(:focus-visible) {
 }
 .draft-complete[hidden] { display: none !important; }
 .draft-complete-card {
+  margin: auto 0; /* centered when it fits, top-aligned and scrollable when it doesn't */
   width: min(560px, 94vw);
   max-width: 100%;
   text-align: center;
