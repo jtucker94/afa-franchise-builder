@@ -314,13 +314,18 @@
         '<button type="button" class="btn btn-primary" id="rotate-continue">Continue anyway</button></div>';
       document.body.appendChild(el);
       el.querySelector("#rotate-continue").onclick = () => {
-        try { sessionStorage.setItem("afa-portrait-ok", "1"); } catch (e) {}
+        try { sessionStorage.setItem("afa-portrait-ok", "1"); localStorage.setItem("afa-portrait-ok", "1"); } catch (e) {}
         el.hidden = true;
       };
     }
     let dismissed = false;
-    try { dismissed = sessionStorage.getItem("afa-portrait-ok") === "1"; } catch (e) {}
-    el.hidden = !portrait || dismissed;
+    try { dismissed = sessionStorage.getItem("afa-portrait-ok") === "1" || localStorage.getItem("afa-portrait-ok") === "1"; } catch (e) {}
+    // Never cover the splash; ask once (remembered), since the phone layout is portrait-first now.
+    const onBoot = !!document.querySelector("#screen-boot.active");
+    el.hidden = !portrait || dismissed || onBoot;
+    if (onBoot && portrait && !dismissed && !ensureRotateHint._wait) {
+      ensureRotateHint._wait = setInterval(() => { if (!document.querySelector("#screen-boot.active")) { clearInterval(ensureRotateHint._wait); ensureRotateHint(); } }, 400);
+    }
   }
 
   function boot() {
