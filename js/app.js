@@ -1999,7 +1999,8 @@
       if (!p || p.maddenAnchor == null) return;
       const a = (p.ovr | 0) - p.maddenAnchor;
       const b = (p.ovrBase == null ? p.maddenAnchor : p.ovrBase) - p.maddenAnchor;
-      if (a || b) d[p.id] = [a, b];
+      const c = p.ovrPreInjury != null ? (p.ovrPreInjury | 0) - p.maddenAnchor : null;
+      if (a || b || c != null) d[p.id] = c != null ? [a, b, c] : [a, b];
     });
     state.ratingDeltas = d;
   }
@@ -2011,6 +2012,8 @@
       if (!p || p.maddenAnchor == null || !Array.isArray(d[id])) return;
       p.ovr = Math.max(40, Math.min(99, p.maddenAnchor + (d[id][0] | 0)));
       p.ovrBase = Math.max(40, Math.min(99, p.maddenAnchor + (d[id][1] | 0)));
+      // injury dips are temporary: keep the pre-injury number across a reload
+      if (d[id].length > 2 && d[id][2] != null) p.ovrPreInjury = Math.max(40, Math.min(99, p.maddenAnchor + (d[id][2] | 0)));
     });
   }
 
@@ -3909,6 +3912,11 @@
     [g.home, g.away].forEach((tid) => {
       const won = (tid === g.home ? g.hs > g.as : g.as > g.hs);
       rosterOf(tid).forEach((p, index) => {
+        // Healthy again: the temporary injury dip comes off in full.
+        if (p.ovrPreInjury != null && !p.onIR && !(p.currentInjury && p.currentInjury.gamesRemaining > 0)) {
+          p.ovr = p.ovrPreInjury;
+          delete p.ovrPreInjury;
+        }
         // About one week in four a player's rating is reviewed (seeded, reproducible).
         if (hashStr(p.id + ":" + state.seasonYear + ":" + state.week) % 4 !== 0) return;
         AFAFranchise.applyWeekly(p, {
