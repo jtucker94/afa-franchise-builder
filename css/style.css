@@ -60,12 +60,8 @@ button, input, select { font-family: inherit; }
   height: auto;
   display: block;
   /* The splash PNG's navy backing was flattened to exactly #00112b (same as the page),
-     the edge is feathered, and the fade is opacity only (no blur or saturate filter),
+    and the fade is opacity only (no blur or saturate filter),
      so no square or hue seam shows while it fades. */
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent), linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent);
-  -webkit-mask-composite: source-in;
-  mask-image: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent), linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent);
-  mask-composite: intersect;
 }
 #screen-boot .skip-hint {
   position: absolute;
