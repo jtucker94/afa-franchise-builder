@@ -28,3 +28,6 @@
 .apt-chart{width:100%;height:auto}.apt-chart .ax{stroke:#2a3a4e}.apt-chart .ln{fill:none;stroke:#3d8bfd;stroke-width:2.5}.apt-chart circle{fill:#fff}.apt-chart text{fill:#8aa0b6;font-size:10px;text-anchor:middle}.apt-chart .vl{fill:#e8ecf2}
 .apt-jer{display:inline-block;background:#1a2736;border-radius:6px;padding:2px 7px;margin:2px;font-size:11px}
 .apt-card.afa{border-color:#3d8bfd55}
+/* v0.1.45 phone profile: denser hero. Name, club line and OVR sit together at the top; the
+   duplicate bio column (same height/weight/college as the meta line) is hidden on phones. */
+@media (max-width:900px){.apt-hero{flex-wrap:nowrap;align-items:flex-start;gap:10px;padding:14px 12px 10px;min-height:0}.apt-shot .apt-under{display:none}.apt-shot .apt-logo{width:44px;height:44px}.apt-id{padding-bottom:0;min-width:0;padding-right:4px}.apt-id h2{font-size:22px;line-height:1.1;overflow-wrap:anywhere}.apt-ovr{position:static;flex:0 0 auto;width:56px;height:56px;margin-top:40px}.apt-ovr b{font-size:22px}}

@@ -520,14 +520,15 @@
     if (!player || !player.scout) return "";
     const s = player.scout;
     const madden = (player.externalRatings && player.externalRatings.madden) || (window.AFARatings && AFARatings.lookup ? AFARatings.lookup(player) : null);
-    const basis = player.ratingBasis === "madden-nfl27-ea" || player.ratingBasis === "madden-nfl27-list" ? "Madden NFL 27" : "AFA pool";
+    const basis = player.ratingBasis === "madden-nfl27-ea" || player.ratingBasis === "madden-nfl27-list" ? "Madden NFL 27"
+      : player.ratingBasis === "madden-scale-estimate" ? "Madden-scale estimate, not on EA list"
+      : player.ratingBasis === "madden-rookie-estimate" ? "Rookie projection, Madden-style curve" : "AFA pool";
     return `
       <div class="scout-card-top">
         ${s.face}
         <div class="scout-id">
-          ${window.AFASideline ? AFASideline.portrait(player, scoutPrimary(player), scoutSecondary(player)) : ""}
           <h3 class="name">${player.name}</h3>
-          <div class="meta">#${jerseyNum(player)} · ${player.pos} · Age ${player.age}</div>
+          <div class="meta">#${jerseyNum(player)} · ${player.pos} · Age ${player.age}${player.college ? " · " + player.college : ""}</div>
           <div class="scout-grades">
             <div class="scout-grade pff"><span class="g-label">PFF</span><span class="g-val">—</span><span class="g-sub">Not on record</span></div>
             <div class="scout-grade madden"><span class="g-label">Madden NFL 27</span><span class="g-val">${madden ? madden.ovr : "—"}</span><span class="g-sub">${madden ? "list · " + madden.retrievedAt : "Not on record"}</span></div>
@@ -816,6 +817,58 @@
     renderStory();
   }
 
+  // Live Sleeper import (read-only GETs to api.sleeper.app). The bundled
+  // AFA_SLEEPER_LEAGUES file is only the fallback when the network is down.
+  let sleeperIdIndex = null;
+  function poolIdForSleeper(sid) {
+    if (!sleeperIdIndex) {
+      sleeperIdIndex = Object.create(null);
+      (PLAYERS || []).forEach((p) => { if (p && p.sleeperId != null) sleeperIdIndex[String(p.sleeperId)] = p.id; });
+    }
+    return sleeperIdIndex[String(sid)] || (playerById("nfl_" + sid) ? "nfl_" + sid : null);
+  }
+  function liveImportLeague(key) {
+    const LG = (window.AFA_SLEEPER_LEAGUES && window.AFA_SLEEPER_LEAGUES.leagues) || {};
+    const L = LG[key];
+    if (!L) return Promise.resolve(null);
+    if (!ui.importLive) ui.importLive = {};
+    const ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = setTimeout(() => { if (ctl) ctl.abort(); }, 8000);
+    const opts = Object.assign({ cache: "no-store" }, ctl ? { signal: ctl.signal } : {});
+    const get = (u) => fetch(u, opts).then((r) => { if (!r.ok) throw new Error(u + " " + r.status); return r.json(); });
+    return Promise.all([
+      get("https://api.sleeper.app/v1/league/" + encodeURIComponent(L.leagueId) + "/rosters"),
+      get("https://api.sleeper.app/v1/state/nfl").catch(() => null)
+    ]).then(([rosters, nflState]) => {
+      clearTimeout(timer);
+      const mine = (rosters || []).find((r) => Number(r.roster_id) === Number(L.rosterId));
+      if (!mine || !Array.isArray(mine.players)) throw new Error("roster " + L.rosterId + " not found");
+      const ids = [];
+      const skipped = [];
+      mine.players.forEach((sid) => {
+        const id = poolIdForSleeper(sid);
+        if (id && ids.indexOf(id) < 0) ids.push(id);
+        else if (!id) skipped.push({ sid: String(sid), name: /^[A-Z]{2,3}$/.test(String(sid)) ? sid + " D/ST" : "Sleeper id " + sid, why: /^[A-Z]{2,3}$/.test(String(sid)) ? "team defense (not a person)" : "not in GMFB NFL pool" });
+      });
+      const live = { ids, skipped, fetchedAt: new Date().toISOString(), week: nflState && nflState.week != null ? nflState.week : null, season: nflState && nflState.season, live: true };
+      ui.importLive[key] = live;
+      return live;
+    }).catch((e) => {
+      clearTimeout(timer);
+      console.warn("Sleeper live import unavailable, using bundled snapshot", e && e.message);
+      ui.importLive[key] = { failed: true };
+      return null;
+    });
+  }
+  function importSource(key) {
+    const LG = (window.AFA_SLEEPER_LEAGUES && window.AFA_SLEEPER_LEAGUES.leagues) || {};
+    const L = LG[key];
+    if (!L) return null;
+    const live = ui.importLive && ui.importLive[key];
+    if (live && !live.failed && live.ids) return Object.assign({}, L, { ids: live.ids, skipped: live.skipped, asOf: "Live from Sleeper" + (live.week != null ? " · NFL week " + live.week : "") + " · " + live.fetchedAt.slice(0, 16).replace("T", " ") + " UTC", live: true });
+    return Object.assign({}, L, { asOf: "Bundled snapshot " + String(window.AFA_SLEEPER_LEAGUES.meta.fetchedAt).slice(0, 10) + (live && live.failed ? " (Sleeper unreachable)" : live ? "" : " (checking Sleeper…)"), live: false });
+  }
+
   function openFranchisePicker() {
     const box = $("franchise-picker");
     box.style.display = "block";
@@ -828,10 +881,10 @@
         <p class="eyebrow">Optional · Bring your Sleeper team</p>
         <div class="import-row">
           ${impBtn("", "Standard draft", "Founding draft from scratch")}
-          ${LG.ogffl ? impBtn("ogffl", "Import OGFFL", esc(LG.ogffl.teamName) + " · " + LG.ogffl.ids.length + " players") : ""}
-          ${LG.dd ? impBtn("dd", "Import Dynasty Domination", esc(LG.dd.teamName) + " · " + LG.dd.ids.length + " players") : ""}
+          ${LG.ogffl ? impBtn("ogffl", "Import OGFFL", esc(LG.ogffl.teamName) + " · " + importSource("ogffl").ids.length + " players") : ""}
+          ${LG.dd ? impBtn("dd", "Import Dynasty Domination", esc(LG.dd.teamName) + " · " + importSource("dd").ids.length + " players") : ""}
         </div>
-        <p class="help">${imp && LG[imp] ? `Your ${esc(LG[imp].league)} roster becomes your club's core: your first ${LG[imp].ids.length} founding-draft picks lock them in (keeper rounds), then the whole draft auto-assigns all 32 clubs around each head coach's scheme. No player can land on two teams. Snapshot ${esc(String(window.AFA_SLEEPER_LEAGUES.meta.fetchedAt).slice(0, 10))}${LG[imp].skipped.length ? " · skipped: " + LG[imp].skipped.map((x) => esc(x.name)).join(", ") : ""}.` : "Pick an import to play with your fantasy roster, or keep the standard draft."}</p>
+        <p class="help">${imp && LG[imp] ? (() => { const S = importSource(imp); return `Your ${esc(S.league)} roster becomes your club's core: your first ${S.ids.length} founding-draft picks lock them in (keeper rounds). No player can land on two teams. ${esc(S.asOf)}${S.skipped.length ? " · skipped: " + S.skipped.map((x) => esc(x.name)).join(", ") : ""}.`; })() : "Pick an import to play with your fantasy roster, or keep the standard draft."}</p>
       </div>
       <p class="eyebrow">Choose your franchise</p>
       <div class="team-assign-grid">
@@ -845,7 +898,13 @@
           </div>`).join("")}
       </div>`;
     box.querySelectorAll("[data-import]").forEach((el) => {
-      el.onclick = () => { ui.importKey = el.getAttribute("data-import"); openFranchisePicker(); };
+      el.onclick = () => {
+        const k = el.getAttribute("data-import");
+        ui.importKey = k;
+        if (k && ui.importLive) delete ui.importLive[k];
+        openFranchisePicker();
+        if (k) liveImportLeague(k).then(() => { if (ui.importKey === k && $("franchise-picker").style.display !== "none") openFranchisePicker(); });
+      };
     });
     box.querySelectorAll("[data-pick-team]").forEach((el) => {
       el.onclick = () => chooseSingle(el.getAttribute("data-pick-team"));
@@ -861,7 +920,7 @@
     ui.viewTeamId = teamId;
     syncTeamTheme();
     const LG = (window.AFA_SLEEPER_LEAGUES && window.AFA_SLEEPER_LEAGUES.leagues) || {};
-    const L = ui.importKey && LG[ui.importKey];
+    const L = ui.importKey && LG[ui.importKey] ? importSource(ui.importKey) : null;
     applyNewRealStatus();
     const imported = L && window.AFARealStatus
       ? AFARealStatus.retainImportIds(L.ids, playerById)
@@ -871,7 +930,9 @@
       league: L.league,
       teamName: L.teamName,
       ids: imported ? imported.ids : L.ids.filter((id) => playerById(id)),
-      skipped: L.skipped.length
+      skipped: L.skipped.length,
+      asOf: L.asOf,
+      live: !!L.live
     } : null;
     save();
     toast(L ? "Imported " + state.sleeperImport.ids.length + " " + L.league + " players to the " + displayName(teamById(teamId)) + "." : "You run the " + displayName(teamById(teamId)) + ". CPU handles the other 31.");
@@ -1435,6 +1496,8 @@
     return AFADraft.recommend({
       board: pool,
       roster: healthyRoster(teamId),
+      requirementRoster: rosterOf(teamId),
+      rosterLimit: ROUNDS,
       teamId: teamId,
       pickIndex: state.draftPick,
       scheme: schemeContext(teamId),
