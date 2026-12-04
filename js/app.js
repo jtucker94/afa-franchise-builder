@@ -913,6 +913,10 @@
           ${LG.dd ? impBtn("dd", "Import Dynasty Domination", esc(LG.dd.teamName) + " · " + importSource("dd").ids.length + " players") : ""}
         </div>
         <p class="help">${imp && LG[imp] ? (() => { const S = importSource(imp); return `Your ${esc(S.league)} roster becomes your club's core: your first ${S.ids.length} founding-draft picks lock them in (keeper rounds). No player can land on two teams. ${esc(S.asOf)}${S.skipped.length ? " · skipped: " + S.skipped.map((x) => esc(x.name)).join(", ") : ""}.`; })() : "Pick an import to play with your fantasy roster, or keep the standard draft."}</p>
+        ${imp && LG[imp] ? `<div class="import-row import-after" role="radiogroup" aria-label="After your imported players">
+          <button type="button" class="import-opt${ui.importAfter === "manual" ? " on" : ""}" data-import-after="manual"><b>Draft the rest myself</b><span>Your keepers lock in, then you make your remaining picks</span></button>
+          <button type="button" class="import-opt${ui.importAfter !== "manual" ? " on" : ""}" data-import-after="sim"><b>Simulate my remaining picks</b><span>Your keepers lock in, then the CPU fills your roster</span></button>
+        </div>` : ""}
       </div>
       <p class="eyebrow">Choose your franchise</p>
       <div class="team-assign-grid">
@@ -933,6 +937,9 @@
         openFranchisePicker();
         if (k) liveImportLeague(k).then(() => { if (ui.importKey === k && $("franchise-picker").style.display !== "none") openFranchisePicker(); });
       };
+    });
+    box.querySelectorAll("[data-import-after]").forEach((el) => {
+      el.onclick = () => { ui.importAfter = el.getAttribute("data-import-after"); openFranchisePicker(); };
     });
     box.querySelectorAll("[data-pick-team]").forEach((el) => {
       el.onclick = () => chooseSingle(el.getAttribute("data-pick-team"));
@@ -960,7 +967,8 @@
       ids: imported ? imported.ids : L.ids.filter((id) => playerById(id)),
       skipped: L.skipped.length,
       asOf: L.asOf,
-      live: !!L.live
+      live: !!L.live,
+      afterKeepers: ui.importAfter === "manual" ? "manual" : "sim"
     } : null;
     save();
     toast(L ? "Imported " + state.sleeperImport.ids.length + " " + L.league + " players to the " + displayName(teamById(teamId)) + "." : "You run the " + displayName(teamById(teamId)) + ". CPU handles the other 31.");
@@ -970,7 +978,7 @@
   function ensureSingleDesks() {
     if (state.mode !== "single" || !state.userTeamId) return;
     // Fantasy import: the whole founding draft auto-assigns (imported core locked first, then every club fills)
-    state.desks = Object.fromEntries(TEAMS.map((t) => [t.id, t.id === state.userTeamId && !(state.sleeperImport && state.phase === "draft" && state.draftPick < TOTAL_PICKS) ? "manual" : "auto"]));
+    state.desks = Object.fromEntries(TEAMS.map((t) => [t.id, t.id === state.userTeamId && !(state.sleeperImport && state.sleeperImport.afterKeepers !== "manual" && state.phase === "draft" && state.draftPick < TOTAL_PICKS) ? "manual" : "auto"]));
   }
 
   /* ---------- STORY ---------- */
@@ -2779,6 +2787,88 @@
     return label;
   }
 
+  // Depth chart editor (hub Depth Chart tab): one card per position, starters on top.
+  // Drag the ⋮⋮ grip (mouse or finger) or use Up/Down. Writes state.depthOrders, the
+  // same order buildLineup already uses for starters.
+  const DEPTH_STARTERS = { QB: 1, RB: 1, WR: 3, TE: 1, OT: 2, OG: 2, C: 1, DE: 2, DT: 2, LB: 3, CB: 2, S: 2, K: 1, P: 1 };
+  function depthEditorHTML(teamId, side) {
+    const positions = side === "defense" ? ["DE", "DT", "LB", "CB", "S"] : side === "special" ? ["K", "P"] : ["QB", "RB", "WR", "TE", "OT", "OG", "C"];
+    const cards = positions.map((pos) => {
+      const list = playersAtPos(teamId, pos);
+      const n = DEPTH_STARTERS[pos] || 1;
+      const rows = list.map((p, i) => `<div class="dz-row${i < n ? " starter" : ""}${p.onIR || (p.currentInjury && p.currentInjury.gamesRemaining > 0) ? " hurt" : ""}" data-dz-pid="${p.id}" data-dz-pos="${pos}">
+          <span class="dz-grip" data-drag-pid="${p.id}" data-drag-pos="${pos}" aria-label="Drag ${p.name}" title="Drag to reorder">⋮⋮</span>
+          <span class="dz-rank">${i < n ? "ST" : i + 1}</span>
+          <span class="dz-name" data-profile="${p.id}"><span class="jersey">#${jerseyNum(p)}</span> ${p.name}${p.onIR ? ' <span class="ir-tag">IR</span>' : ""}</span>
+          <span class="${ovrClass(p.ovr)} dz-ovr">${p.ovr}</span>
+          <span class="dz-btns"><button type="button" class="btn btn-sm" data-depth-up="${p.id}" data-depth-pos="${pos}" ${i === 0 ? "disabled" : ""} aria-label="Move up">▲</button><button type="button" class="btn btn-sm" data-depth-down="${p.id}" data-depth-pos="${pos}" ${i === list.length - 1 ? "disabled" : ""} aria-label="Move down">▼</button></span>
+        </div>`).join("");
+      return `<div class="dz-card"><div class="dz-h">${pos} <span>${n} starter${n > 1 ? "s" : ""} · ${list.length} on roster</span></div>${rows || '<div class="help">No players at this position.</div>'}</div>`;
+    }).join("");
+    return `<div class="dz-wrap"><p class="help">Drag ⋮⋮ or tap ▲▼ to set starters (ST) and backup order. Saved with your franchise and used for every game.</p><div class="dz-grid">${cards}</div></div>`;
+  }
+  function setDepthOrder(teamId, pos, pid, toIndex) {
+    const list = playersAtPos(teamId, pos).map((p) => p.id);
+    const i = list.indexOf(pid);
+    if (i < 0) return;
+    list.splice(i, 1);
+    list.splice(Math.max(0, Math.min(list.length, toIndex)), 0, pid);
+    if (!state.depthOrders) state.depthOrders = {};
+    if (!state.depthOrders[teamId]) state.depthOrders[teamId] = {};
+    state.depthOrders[teamId][pos] = list;
+    save();
+    if (document.querySelector("#screen-draft.active")) renderDraft(); else renderHub();
+  }
+  function bindDepthDrag() {
+    if (document.body._dzBound) return;
+    document.body._dzBound = true;
+    let drag = null;
+    document.body.addEventListener("pointerdown", (e) => {
+      const grip = e.target.closest("[data-drag-pid]");
+      if (!grip) return;
+      const row = grip.closest(".dz-row");
+      if (!row) return;
+      e.preventDefault();
+      const rect = row.getBoundingClientRect();
+      const ghost = row.cloneNode(true);
+      ghost.classList.add("dz-ghost");
+      ghost.style.width = rect.width + "px";
+      ghost.style.left = rect.left + "px";
+      ghost.style.top = rect.top + "px";
+      document.body.appendChild(ghost);
+      row.classList.add("dz-dragging");
+      drag = { pid: grip.getAttribute("data-drag-pid"), pos: grip.getAttribute("data-drag-pos"), row, ghost, dy: e.clientY - rect.top, id: e.pointerId };
+      try { grip.setPointerCapture(e.pointerId); } catch (err) {}
+    });
+    document.body.addEventListener("pointermove", (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      e.preventDefault();
+      drag.ghost.style.top = (e.clientY - drag.dy) + "px";
+      document.querySelectorAll(".dz-row.dz-over").forEach((r) => r.classList.remove("dz-over"));
+      drag.ghost.style.display = "none";
+      const under = document.elementFromPoint(e.clientX, e.clientY);
+      drag.ghost.style.display = "";
+      const tgt = under && under.closest(".dz-row");
+      if (tgt && tgt.getAttribute("data-dz-pos") === drag.pos && tgt !== drag.row) tgt.classList.add("dz-over");
+      // edge auto-scroll so long lists work on a phone
+      const sc = document.getElementById("hub-body");
+      if (sc) { if (e.clientY < 90) sc.scrollBy(0, -12); else if (e.clientY > innerHeight - 90) sc.scrollBy(0, 12); }
+    }, { passive: false });
+    const end = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const d = drag; drag = null;
+      d.ghost.remove();
+      d.row.classList.remove("dz-dragging");
+      const over = document.querySelector(".dz-row.dz-over");
+      document.querySelectorAll(".dz-row.dz-over").forEach((r) => r.classList.remove("dz-over"));
+      if (!over || e.type === "pointercancel") return;
+      const rows = Array.from(over.parentElement.querySelectorAll(".dz-row"));
+      setDepthOrder(depthTeamId(), d.pos, d.pid, rows.indexOf(over));
+    };
+    document.body.addEventListener("pointerup", end);
+    document.body.addEventListener("pointercancel", end);
+  }
+
   function renderLineupHTML(team) {
     const lu = buildLineup(team.id);
     const side = ui.lineupSide === "defense" ? "defense" : (ui.lineupSide === "special" ? "special" : "offense");
@@ -2818,6 +2908,7 @@
       <div class="field-wrap">
         <div class="field" data-formation="${lu.formation || "11"}">${slots.map(fieldSlotHTML).join("")}</div>
       </div>
+      ${depthEditorHTML(team.id, side)}
       <p class="help" style="margin-top:12px">Special teams</p>
       ${specialTable}
       <p class="help" style="margin-top:12px">${side === "offense" ? "Offense" : "Defense"} depth / bench</p>
@@ -6166,6 +6257,7 @@
     $("btn-clear-coach").onclick = unassignSelected;
     $("btn-lock-coaches").onclick = lockCoaches;
     // Delegated scout card for hub / dynamic lists (hover + tap)
+    bindDepthDrag();
     if (!document.body._depthBound) {
       document.body._depthBound = true;
       document.body.addEventListener("click", (e) => {
@@ -6326,7 +6418,7 @@
     seedGradesAndContracts, simRestOfSeason, endSeasonRecalibrate, simGame, legacySimGame,
     ensureStadiums, ensureDynasty, dynastyEndSeason, stadiumOffseason, runPlayoffs, playoffResult, ensureCoachPool, clearLeagueInjuries, hireReplacementCoach, refillRostersFromFA, rebuildFreeAgency, syncCoachToDynasty, watchLiveGame, picksOwnedBy, ensurePicks, generateSchedule, validateSchedule, SEASON_WEEKS, GAMES_PER_TEAM,
     teamCapHit, playerTradeValue, cutPlayer, signPlayer, queueTrade, getState: () => state, getUi: () => ui, showScoutCard, hideScoutCard, bindScoutHover,
-    foldStatLines, teamPower, AFA_CAP, hashStr, TEAMS: () => TEAMS, rosterOf, playerById
+    foldStatLines, teamPower, AFA_CAP, hashStr, TEAMS: () => TEAMS, rosterOf, playerById, setDepthOrder, playersAtPos, simToWeek
   };
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);

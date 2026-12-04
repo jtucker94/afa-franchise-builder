@@ -106,3 +106,24 @@
 .play-log .pl-when { color: var(--muted, #9aa7b8); font-size: 12px; font-variant-numeric: tabular-nums; }
 .play-log em { color: var(--muted, #9aa7b8); font-style: normal; font-size: 12px; white-space: nowrap; }
 @media (max-width: 520px) { .play-log li { grid-template-columns: 36px 1fr; } .play-log .pl-when { display: none; } }
+
+/* Depth chart editor (v0.1.45) */
+.dz-wrap { margin-top: 14px; }
+.dz-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+.dz-card { border: 1px solid var(--line, rgba(255,255,255,.1)); border-radius: 12px; background: rgba(255,255,255,.03); padding: 8px; }
+.dz-h { font-weight: 800; letter-spacing: .08em; color: var(--gold-2, #f0c14a); margin: 2px 4px 6px; display: flex; justify-content: space-between; align-items: baseline; }
+.dz-h span { font-weight: 500; letter-spacing: 0; color: var(--muted, #9aa7b8); font-size: 12px; }
+.dz-row { display: grid; grid-template-columns: 30px 30px 1fr 34px auto; align-items: center; gap: 6px; min-height: 44px; padding: 2px 4px; border-radius: 8px; margin-bottom: 3px; background: rgba(255,255,255,.03); }
+.dz-row.starter { background: rgba(240,193,74,.10); box-shadow: inset 3px 0 0 #f0c14a; }
+.dz-row.hurt { opacity: .6; }
+.dz-row.dz-dragging { opacity: .35; }
+.dz-row.dz-over { outline: 2px dashed #f0c14a; outline-offset: -2px; }
+.dz-grip { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; text-align: center; font-size: 18px; line-height: 40px; color: var(--muted, #9aa7b8); }
+.dz-rank { font-size: 11px; font-weight: 800; text-align: center; color: var(--muted, #9aa7b8); }
+.dz-row.starter .dz-rank { color: #f0c14a; }
+.dz-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.dz-ovr { text-align: right; font-weight: 800; }
+.dz-btns { display: flex; gap: 4px; }
+.dz-btns .btn { min-width: 36px; min-height: 36px; padding: 0 6px; }
+.dz-ghost { position: fixed; z-index: 1600; pointer-events: none; background: rgba(20,30,44,.92); box-shadow: 0 10px 24px rgba(0,0,0,.45); border: 1px solid #f0c14a; }
+@media (max-width: 520px) { .dz-grid { grid-template-columns: 1fr; } }
