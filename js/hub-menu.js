@@ -41,6 +41,11 @@
     document.body.appendChild(panel);
     panel.addEventListener("pointerenter", function () { clearTimeout(closeTimer); });
     panel.addEventListener("pointerleave", function (e) { if (e.pointerType === "mouse") scheduleClose(); });
+    // The panel floats over the page: wheel/scroll over it moves the page underneath.
+    panel.addEventListener("wheel", function (e) {
+      var sc = document.getElementById("hub-body");
+      if (sc) { sc.scrollBy(0, e.deltaY); e.preventDefault(); }
+    }, { passive: false });
     panel.addEventListener("click", function (e) {
       var b = e.target.closest("[data-go]");
       if (!b) return;
@@ -160,11 +165,22 @@
       if (b && (e.key === "ArrowDown")) { e.preventDefault(); open(b.getAttribute("data-menu"), b); var f = panel && panel.querySelector("button"); if (f) f.focus(); }
     });
     n.addEventListener("scroll", place, { passive: true });
+    // Outside tap closes; an outside swipe just scrolls the page underneath (touch).
+    var downAt = null;
     document.addEventListener("pointerdown", function (e) {
+      downAt = null;
       if (!panel || panel.hidden) return;
       if (panel.contains(e.target) || (anchor && anchor.contains(e.target))) return;
-      close();
+      if (e.pointerType === "mouse") { close(); return; }
+      downAt = { x: e.clientX, y: e.clientY };
     }, true);
+    document.addEventListener("pointerup", function (e) {
+      if (!downAt || !panel || panel.hidden) { downAt = null; return; }
+      var moved = Math.abs(e.clientX - downAt.x) + Math.abs(e.clientY - downAt.y);
+      downAt = null;
+      if (moved < 12) close();
+    }, true);
+    document.addEventListener("pointercancel", function () { downAt = null; }, true);
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && panel && !panel.hidden) { close(); if (anchor) anchor.focus(); } });
     W.addEventListener("scroll", place, { passive: true, capture: true });
     W.addEventListener("resize", place);
