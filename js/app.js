@@ -64,7 +64,7 @@
 
   function freshState() {
     return {
-      version: "0.1.44",
+      version: "0.1.45",
       phase: "menu",
       mode: null,
       userTeamId: null,
@@ -231,9 +231,10 @@
     try {
       enforceUniquePlayers();
       captureActivePhase();
-      state.version = "0.1.44";
+      state.version = "0.1.45";
+      try { captureRatingDeltas(); } catch (e) { /* ratings stay anchored */ }
       const payload = {
-        version: "0.1.44",
+        version: "0.1.45",
         savedAt: Date.now(),
         state: state,
         ui: snapshotUi()
@@ -260,9 +261,9 @@
         return false;
       }
       const ver = savedState.version || parsed.version;
-      if (!["0.1.44","0.1.43","0.1.42","0.1.41","0.1.40","0.1.39","0.1.38","0.1.37","0.1.36","0.1.35","0.1.34","0.1.33","0.1.32","0.1.31","0.1.30","0.1.29","0.1.28","0.1.27","0.1.26","0.1.25","0.1.24","0.1.23","0.1.22","0.1.21","0.1.20","0.1.19","0.1.17","0.1.16","0.1.15","0.1.14","0.1.13","0.1.12","0.1.11","0.1.10","0.1.9","0.1.8","0.1.7","0.1.6","0.1.5","0.1.4","0.1.3","0.1.2","0.1.1","0.1"].includes(ver)) return false;
+      if (!["0.1.45","0.1.44","0.1.43","0.1.42","0.1.41","0.1.40","0.1.39","0.1.38","0.1.37","0.1.36","0.1.35","0.1.34","0.1.33","0.1.32","0.1.31","0.1.30","0.1.29","0.1.28","0.1.27","0.1.26","0.1.25","0.1.24","0.1.23","0.1.22","0.1.21","0.1.20","0.1.19","0.1.17","0.1.16","0.1.15","0.1.14","0.1.13","0.1.12","0.1.11","0.1.10","0.1.9","0.1.8","0.1.7","0.1.6","0.1.5","0.1.4","0.1.3","0.1.2","0.1.1","0.1"].includes(ver)) return false;
       state = Object.assign(freshState(), savedState);
-      state.version = "0.1.44";
+      state.version = "0.1.45";
       try { normalizeDraftLabels(); } catch (e) { console.warn("draft label migrate", e); }
       if (!state.playerStats) state.playerStats = {};
       if (!state.teamIR) state.teamIR = {};
@@ -276,6 +277,7 @@
         try { window.AFAGrading.importNorms(state.gradingNorms); } catch (e) {}
       }
       try { seedGradesAndContracts(false); } catch (e) { console.warn("seed migrate", e); }
+      try { restoreRatingDeltas(); } catch (e) { console.warn("rating deltas", e); }
       try { ensureStadiums(); } catch (e) { console.warn("stadiums migrate", e); }
       try { ensureDynasty(); } catch (e) { console.warn("dynasty migrate", e); }
       if (typeof state.clockLimit !== "number") state.clockLimit = 15;
@@ -1891,28 +1893,53 @@
     return window.AFARatings && AFARatings.lookup ? AFARatings.lookup(p) : null;
   }
 
+  // Player objects are rebuilt from the data files on every load. Simulated
+  // progression since the Madden anchor is saved as small deltas so it survives
+  // a reload: ovr = anchor + delta, ovrBase (this season's anchor) = anchor + baseDelta.
+  function captureRatingDeltas() {
+    const d = {};
+    allPlayersList().forEach((p) => {
+      if (!p || p.maddenAnchor == null) return;
+      const a = (p.ovr | 0) - p.maddenAnchor;
+      const b = (p.ovrBase == null ? p.maddenAnchor : p.ovrBase) - p.maddenAnchor;
+      if (a || b) d[p.id] = [a, b];
+    });
+    state.ratingDeltas = d;
+  }
+  function restoreRatingDeltas() {
+    const d = state.ratingDeltas;
+    if (!d) return;
+    Object.keys(d).forEach((id) => {
+      const p = playerById(id);
+      if (!p || p.maddenAnchor == null || !Array.isArray(d[id])) return;
+      p.ovr = Math.max(40, Math.min(99, p.maddenAnchor + (d[id][0] | 0)));
+      p.ovrBase = Math.max(40, Math.min(99, p.maddenAnchor + (d[id][1] | 0)));
+    });
+  }
+
   function seedGradesAndContracts(force) {
     const statsPack = window.AFA_STATS_2025 || {};
     const G = window.AFAGrading;
     const vet = (window.AFABridge && window.AFABridge.veteranContractFor) || null;
     allPlayersList().forEach((p) => {
       const fresh = !!force;
-      if (!fresh && p.ovrBase == null) p.ovrBase = p.ovr;
-      const applied = fresh && window.AFARatings && AFARatings.applyFresh ? AFARatings.applyFresh(p) : null;
-      if (!fresh) p.externalRatings = { madden: sourcedMadden(p), pff: null };
+      // v0.1.45: every load and every new franchise re-anchors the overall to the
+      // sourced Madden NFL 27 number (or a labeled Madden-scale estimate when EA
+      // has no page for the player). Player objects are not part of the save, so
+      // this is what an existing save shows on reload. Rosters, records, picks,
+      // trades and stats are untouched.
+      if (window.AFARatings && AFARatings.anchor && !p.prospect && !p.fictional) AFARatings.anchor(p);
+      else if (p.ovrBase == null) p.ovrBase = p.ovr;
       if (G && (fresh || !p.grade)) {
         const lines = statsPack[p.id] || [];
         const prior = p.ovrBase != null ? p.ovrBase : p.ovr;
         let g = G.gradePlayer({ pos: p.pos, age: p.age, ovr: prior }, lines, { applyAge: false });
         if ((p.pos === "K" || p.pos === "P") && g && g.statRating != null && g.confidence >= 0.35) {
-          const blended = Math.round(0.25 * (p.ovrBase || 70) + 0.75 * g.statRating);
+          const blended = Math.round(0.25 * prior + 0.75 * g.statRating);
           g = Object.assign({}, g, { overall: Math.max(40, Math.min(99, blended)), explanation: (g.explanation || "") + " K/P stat lean applied." });
         }
+        // The counting-stat grade is informational only. It never replaces the overall.
         p.grade = g;
-        // A sourced Madden overall stays the game rating. The counting-stat grade is kept beside it.
-        if (applied && applied.locked) p.ovr = applied.src.ovr;
-        else if (state.useStatGrades && g && g.confidence > 0) p.ovr = g.overall;
-        else if (fresh) p.ovr = p.ovrBase;
       }
       if (!p.contract) p.contract = vet ? vet(p) : { apy: 1500000, capHit: 1500000, yearsRemaining: 2, kind: "veteran-founding" };
     });
@@ -3699,6 +3726,9 @@
           grade: Math.max(40, Math.min(99, (Number(p.ovr) || 70) + (won ? 6 : -4))),
           week: state.week
         });
+        // Madden-style in-season progression: small moves only. Keep the overall
+        // within 3 points of the season's Madden anchor.
+        if (p.ovrBase != null && typeof p.ovr === "number") p.ovr = Math.max(p.ovrBase - 3, Math.min(p.ovrBase + 3, p.ovr));
       });
     });
   }
@@ -3788,6 +3818,8 @@
           if (!p.progression) p.progression = [];
           p.progression.push({ week: "offseason", before: before, after: p.ovr, delta: swing.delta, reason: swing.reason, simulated: true });
         }
+        // The post-offseason overall is next season's anchor (Madden-style yearly update).
+        if (typeof p.ovr === "number") p.ovrBase = p.ovr;
       });
       if (window.AFACultures) {
         if (!state.cultureDrift) state.cultureDrift = {};
@@ -5358,16 +5390,44 @@
   /* ---------- COLLEGE DRAFT ---------- */
   let collegeRegistered = false;
   function collegePool() { return (window.AFA_COLLEGE_PROSPECTS || []); }
+  // Madden-style rookie overalls: rank inside each class on the compiled big board
+  // (old board overall, then file order) mapped onto Madden's rookie curve.
+  function rookieCurveClass(list, rankOf) {
+    if (!window.AFARatings || !AFARatings.rookieOvr) return;
+    (list || []).forEach((p, i) => {
+      if (!p || p.ratingBasis === "madden-rookie-estimate") return;
+      // College players have no EA page yet, and a name lookup could borrow a
+      // veteran's number, so rookies always use the labeled curve.
+      if (p.boardOvr == null) p.boardOvr = p.ovr;
+      p.ovr = AFARatings.rookieOvr(rankOf(p, i));
+      p.ratingBasis = "madden-rookie-estimate";
+      p.ovrBase = p.ovr;
+    });
+  }
+  function rookieCurveCollege() {
+    const byClass = {};
+    collegePool().forEach((p, i) => { const y = p.draftClass || p.year || 0; (byClass[y] = byClass[y] || []).push({ p, i }); });
+    Object.keys(byClass).forEach((y) => {
+      const rows = byClass[y].slice().sort((a, b) => ((b.p.boardOvr != null ? b.p.boardOvr : b.p.ovr) - (a.p.boardOvr != null ? a.p.boardOvr : a.p.ovr)) || (a.i - b.i));
+      const rank = new Map(rows.map((r, k) => [r.p, k + 1]));
+      rookieCurveClass(rows.map((r) => r.p), (p) => rank.get(p));
+    });
+  }
   function registerCollegeProspects() {
     if (collegeRegistered) return;
     collegeRegistered = true;
+    try { rookieCurveCollege(); } catch (e) { console.warn("rookie curve", e); }
     if (window.AFA && typeof window.AFA.registerPlayers === "function") window.AFA.registerPlayers(collegePool());
   }
   function collegeYear() { return state.draftYear || state.seasonYear || 2027; }
   function rehydrateGeneratedClasses() {
     const gc = state && state.generatedClasses;
     if (!gc || !window.AFA || typeof AFA.registerPlayers !== "function") return;
-    Object.keys(gc).forEach((y) => { if (Array.isArray(gc[y])) AFA.registerPlayers(gc[y]); });
+    Object.keys(gc).forEach((y) => {
+      if (!Array.isArray(gc[y])) return;
+      try { rookieCurveClass(gc[y], (p, i) => i + 1); } catch (e) { console.warn("rookie curve gen", e); }
+      AFA.registerPlayers(gc[y]);
+    });
   }
   function ensureGeneratedClass(year) {
     if (!state.generatedClasses) state.generatedClasses = {};
@@ -5377,6 +5437,7 @@
       collegePool().forEach((p) => avoid.push(p));
       Object.keys(state.generatedClasses).forEach((y) => (state.generatedClasses[y] || []).forEach((p) => avoid.push(p)));
       state.generatedClasses[year] = window.AFADraft ? AFADraft.generateProspectClass(year, avoid) : [];
+      try { rookieCurveClass(state.generatedClasses[year], (p, i) => i + 1); } catch (e) { console.warn("rookie curve gen", e); }
     }
     if (window.AFA && typeof AFA.registerPlayers === "function") AFA.registerPlayers(state.generatedClasses[year]);
     return state.generatedClasses[year];
