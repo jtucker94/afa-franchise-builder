@@ -559,10 +559,9 @@
           <h3 class="name">${player.name}</h3>
           <div class="meta">#${jerseyNum(player)} · ${player.pos} · Age ${player.age}${player.college ? " · " + player.college : ""}</div>
           <div class="scout-grades">
-            <div class="scout-grade pff"><span class="g-label">PFF</span><span class="g-val">—</span><span class="g-sub">Not on record</span></div>
-            <div class="scout-grade madden"><span class="g-label">Madden NFL 27</span><span class="g-val">${madden ? madden.ovr : "—"}</span><span class="g-sub">${madden ? "list · " + madden.retrievedAt : "Not on record"}</span></div>
+            <div class="scout-grade madden"><span class="g-label">Madden NFL 27</span><span class="g-val">${madden ? madden.ovr : "—"}</span><span class="g-sub">${madden ? "EA Sports" : "Not on EA list"}</span></div>
             <div class="scout-grade gmfb"><span class="g-label">AFA overall</span><span class="g-val">${player.ovr}</span><span class="g-sub">${basis}</span></div>
-            ${player.grade && player.grade.statRating != null ? `<div class="scout-grade afa"><span class="g-label">Counting stats</span><span class="g-val">${player.grade.overall}</span><span class="g-sub">not the overall</span></div>` : ""}
+            ${player.grade && player.grade.statRating != null ? `<div class="scout-grade afa"><span class="g-label">Stat grade</span><span class="g-val">${player.grade.overall}</span><span class="g-sub">from season stats</span></div>` : ""}
           </div>
         </div>
       </div>
@@ -576,11 +575,9 @@
         ${cultureFitLine(player)}
         ${playerDraftLine(player) ? `<p class="help">${playerDraftLine(player)}</p>` : ""}
         ${window.AFA && AFA.sleeperHtml ? AFA.sleeperHtml(player) : ""}
-        <p class="help">${madden ? "Madden NFL 27 overall " + madden.ovr + " is from " + (madden.compiler || "the published list") + (madden.sourceUrl ? " (" + madden.sourceUrl + ")" : "") + ". It is not an EA roster file. Attribute bars are not shown." : "No Madden overall is stored for this player. The AFA number is not relabeled as Madden."} PFF grades are not stored and are not estimated.</p>
+        <p class="help">${madden ? "Rating source: EA Sports Madden NFL 27 (" + (madden.iteration || "ratings") + ", " + (madden.retrievedAt || "") + ")." : (player.ratingBasis === "madden-rookie-estimate" ? "Projected rookie rating on a Madden-style draft curve. Not an EA number." : "Not on EA's Madden 27 list; overall is a Madden-scale estimate.")}</p>
         ${window.AFACareersUI ? `<div class="scout-section-label">NFL career</div>${AFACareersUI.statsHtml(player.id)}` : ""}
-        <div class="scout-foot">The AFA overall is the draft and lineup number. ${player.ratingBasis === "madden-nfl27-ea" || player.ratingBasis === "madden-nfl27-list" ? "It was set from the Madden NFL 27 ratings page and the counting-stat grade did not replace it." : "Where no Madden page match exists, it stays the AFA pool number."}
-          ${window.AFAPlayersTab ? ` · <button type="button" class="btn btn-sm" data-profile="${player.id}">Full profile</button>` : ""}
-        </div>
+
       </div>`;
   }
 

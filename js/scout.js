@@ -226,11 +226,11 @@
           ${chip("adp", "Sleeper ADP (" + e.adpKind + ")", e.adp != null ? e.adp.toFixed(1) : "Unranked", e.adpPct != null ? "top " + Math.max(1, Math.round((1 - e.adpPct) * 100)) + "% at pos" : "")}
           ${e.adpKind === "PPR" ? chip("dyn", "Dynasty ADP", e.dyn != null ? e.dyn.toFixed(1) : "Unranked", "") : ""}
           ${chip("pop", "Sleeper popularity", e.sr != null ? "#" + e.sr : "—", "search rank")}
-          ${chip("adj", "GMFB Sleeper adj", f ? (f.adj > 0 ? "+" : "") + f.adj : "0", f ? "max ±" + f.cap : "no valid ADP")}
+          ${chip("adj", "Market adj.", f ? (f.adj > 0 ? "+" : "") + f.adj : "0", f ? "max ±" + f.cap : "no valid ADP")}
         </div>
         <div class="sl-meta">${e.team ? e.team : "Free Agent"} · ${e.dc ? e.dc + (e.dco ? " #" + e.dco : "") : "Depth: Not on record"}${sn ? " · Snaps " + sn : ""}${e.inj ? ` · <span class="sl-inj">${e.inj}${e.injPart ? " (" + e.injPart + ")" : ""}</span>` : ""}${e.yx != null ? " · Yr " + (e.yx + 1) : ""}</div>
         <div class="sl-stats">${cells || NR}</div>
-        <div class="sl-src">Sleeper public API · ${String(S.meta.fetchedAt).slice(0, 10)} · ADP/popularity are market signals; GMFB stays the grade.</div>
+        <div class="sl-src">Sleeper market data · ${String(S.meta.fetchedAt).slice(0, 10)}</div>
       </div>`;
   }
 

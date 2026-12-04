@@ -4,6 +4,12 @@
  */
 (function (root) {
   "use strict";
+  // Player-facing time: "Nov 30, 2:42 AM ET" instead of a raw ISO stamp.
+  function niceTime(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return "";
+    try { return d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" }) + " ET"; } catch (e) { return d.toDateString(); }
+  }
   var HIDE_KEY = "afa-real-news-ticker-hidden";
   var paused = false;
   var hiddenPref = false;
@@ -135,7 +141,7 @@
           link.textContent = item.title;
           piece.appendChild(link);
           if (!duplicate) {
-            var when = el("span", "rnt-when", (item.publishedAt ? "Published " + item.publishedAt : "Published time not on record") + (item.retrievedAt ? " · Retrieved " + item.retrievedAt : ""));
+            var when = el("span", "rnt-when", item.publishedAt ? niceTime(item.publishedAt) : "");
             piece.appendChild(when);
           }
           target.appendChild(piece);
