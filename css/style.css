@@ -71,7 +71,7 @@ button, input, select { font-family: inherit; }
   position: absolute;
   color: rgba(214, 224, 240, 0.55) !important;
   animation: skipIn 5s ease forwards;
-  bottom: 28px;
+  bottom: calc(44px + env(safe-area-inset-bottom, 0px));
   color: var(--faint);
   letter-spacing: 0.18em;
   font-size: 11px;
@@ -2363,6 +2363,16 @@ body.team-themed .rnt-kicker {
   letter-spacing: 0.12em;
   color: rgba(190, 200, 216, 0.42);
   pointer-events: none;
+}
+#screen-boot .boot-version {
+  position: absolute;
+  left: calc(18px + env(safe-area-inset-left, 0px));
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: rgba(190, 200, 216, 0.42);
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
 }
 @keyframes skipIn { 0%, 30% { opacity: 0; } 45%, 85% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { #screen-boot .splash-wrap { animation-duration: 5s; transform: none !important; } }
