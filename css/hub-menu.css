@@ -127,3 +127,7 @@
 .dz-btns .btn { min-width: 36px; min-height: 36px; padding: 0 6px; }
 .dz-ghost { position: fixed; z-index: 1600; pointer-events: none; background: rgba(20,30,44,.92); box-shadow: 0 10px 24px rgba(0,0,0,.45); border: 1px solid #f0c14a; }
 @media (max-width: 520px) { .dz-grid { grid-template-columns: 1fr; } }
+
+/* Page cleanup (v0.1.45): the feed's internal freshness line stays in the DOM for
+   tests/screen readers but is not shown as on-screen text. */
+.real-news-ticker .rnt-fresh { display: none !important; }

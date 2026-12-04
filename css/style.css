@@ -2355,5 +2355,14 @@ body.team-themed .rnt-kicker {
   body.team-themed .topbar { padding-right: 44px; }
 }
 
+#screen-boot .boot-credit {
+  position: absolute;
+  right: calc(18px + env(safe-area-inset-right, 0px));
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: rgba(190, 200, 216, 0.42);
+  pointer-events: none;
+}
 @keyframes skipIn { 0%, 30% { opacity: 0; } 45%, 85% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { #screen-boot .splash-wrap { animation-duration: 5s; transform: none !important; } }
