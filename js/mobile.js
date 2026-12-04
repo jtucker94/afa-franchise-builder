@@ -345,10 +345,15 @@
     // Watch screen class changes
     const app = $("app");
     if (app) {
+      // Reset scroll only when the active screen actually changes. Any class toggle
+      // inside #app (a dragged depth row, a menu highlight) used to jump the page to the top.
+      let lastScreen = (document.querySelector(".screen.active") || {}).id || null;
       new MutationObserver(() => {
         syncBodyScreenClass();
         const active = document.querySelector(".screen.active");
-        if (active && active.id) resetScreenScroll(active.id.replace(/^screen-/, ""));
+        const id = active && active.id ? active.id : null;
+        if (id && id !== lastScreen) resetScreenScroll(id.replace(/^screen-/, ""));
+        lastScreen = id;
       }).observe(app, { attributes: true, subtree: true, attributeFilter: ["class"] });
     }
     MQ.addEventListener?.("change", () => {
