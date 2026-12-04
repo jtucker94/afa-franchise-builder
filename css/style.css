@@ -43,7 +43,9 @@ button, input, select { font-family: inherit; }
 
 /* ---------- BOOT ---------- */
 #screen-boot {
-  background: #07122a;
+  /* Exactly the logo art's own edge navy (sampled rgb(0,17,43)), so the fading art and
+     the page behind it are one colour and no square seam shows. */
+  background: #00112b;
   align-items: center;
   justify-content: center;
   cursor: pointer;
@@ -51,12 +53,24 @@ button, input, select { font-family: inherit; }
 #screen-boot .splash-wrap {
   width: min(72vw, 560px);
   opacity: 0;
-  filter: blur(10px);
-  animation: splashDissolve 3s ease forwards;
+  animation: splashDissolve 5s cubic-bezier(.4, 0, .2, 1) forwards;
 }
-#screen-boot img { width: 100%; height: auto; display: block; }
+#screen-boot img {
+  width: 100%;
+  height: auto;
+  display: block;
+  /* The splash PNG's navy backing was flattened to exactly #00112b (same as the page),
+     the edge is feathered, and the fade is opacity only (no blur or saturate filter),
+     so no square or hue seam shows while it fades. */
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent), linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent), linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent);
+  mask-composite: intersect;
+}
 #screen-boot .skip-hint {
   position: absolute;
+  color: rgba(214, 224, 240, 0.55) !important;
+  animation: skipIn 5s ease forwards;
   bottom: 28px;
   color: var(--faint);
   letter-spacing: 0.18em;
@@ -64,10 +78,11 @@ button, input, select { font-family: inherit; }
   text-transform: uppercase;
 }
 @keyframes splashDissolve {
-  0% { opacity: 0; filter: blur(12px) saturate(0.7); transform: scale(0.96); }
-  18% { opacity: 1; filter: blur(0) saturate(1); transform: scale(1); }
-  72% { opacity: 1; filter: blur(0) saturate(1); transform: scale(1); }
-  100% { opacity: 0; filter: blur(16px) saturate(0.6); transform: scale(1.03); }
+  0% { opacity: 0; transform: scale(0.97); }
+  22% { opacity: 1; transform: scale(1); }
+  68% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.02); }
+}
 }
 
 /* ---------- MENU ---------- */
@@ -2339,3 +2354,6 @@ body.team-themed .rnt-kicker {
   .team-corner-logo { width: 28px; height: 28px; top: 8px; right: 8px; }
   body.team-themed .topbar { padding-right: 44px; }
 }
+
+@keyframes skipIn { 0%, 30% { opacity: 0; } 45%, 85% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #screen-boot .splash-wrap { animation-duration: 5s; transform: none !important; } }

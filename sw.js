@@ -13,6 +13,7 @@ const SHELL_URLS = [
   "./icons/icon-512-maskable.png",
   "./icons/apple-touch-icon.png",
   "./assets/gm-franchise-builder-logo.jpg",
+  "./assets/gm-franchise-builder-logo-splash.png",
   "./css/style.css?v=055",
   "./css/mobile.css?v=055",
   "./css/hub-menu.css?v=055",

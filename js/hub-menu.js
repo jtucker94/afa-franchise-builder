@@ -13,7 +13,7 @@
     league: [["standings", "Standings"], ["players", "Players"], ["signings", "Free Agency"], ["college", "College Scouting"]],
     roster: [["roster", "Roster"], ["lineup", "Depth Chart"], ["trades", "Trade"]]
   };
-  var panel = null, openKey = null, anchor = null, closeTimer = null, lastPointer = "mouse";
+  var panel = null, openKey = null, anchor = null, closeTimer = null, openTimer = null, lastPointer = "mouse";
 
   function nav() { return document.getElementById("hub-nav"); }
   function tabButton(tab) { var n = nav(); return n && n.querySelector('[data-tab="' + tab + '"]'); }
@@ -67,11 +67,12 @@
   }
   function close() {
     clearTimeout(closeTimer);
+    clearTimeout(openTimer);
     if (panel) panel.hidden = true;
     document.querySelectorAll("#hub-nav [data-menu]").forEach(function (b) { b.setAttribute("aria-expanded", "false"); });
     openKey = null; anchor = null;
   }
-  function scheduleClose() { clearTimeout(closeTimer); closeTimer = setTimeout(close, 260); }
+  function scheduleClose() { clearTimeout(openTimer); clearTimeout(closeTimer); closeTimer = setTimeout(close, 450); }
 
   function sync(tab) {
     document.querySelectorAll("#hub-nav [data-menu]").forEach(function (b) {
@@ -92,7 +93,10 @@
     n.addEventListener("pointerover", function (e) {
       if (e.pointerType !== "mouse") return;
       var b = e.target.closest("[data-menu]");
-      if (b) open(b.getAttribute("data-menu"), b);
+      if (!b) return;
+      clearTimeout(openTimer);
+      if (openKey) { open(b.getAttribute("data-menu"), b); return; }
+      openTimer = setTimeout(function () { open(b.getAttribute("data-menu"), b); }, 160);
     });
     n.addEventListener("pointerout", function (e) {
       if (e.pointerType !== "mouse") return;
