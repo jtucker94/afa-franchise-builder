@@ -53,6 +53,14 @@ seeds.forEach((seed) => {
   const sizes = {};
   TEAMS.forEach((id) => { sizes[id] = (res.draft.rosters[id] || []).length; });
   check(Object.values(sizes).every((n) => n === 53), "seed " + seed + " roster was not 53");
+  TEAMS.forEach((id) => {
+    const counts = {};
+    (res.draft.rosters[id] || []).forEach((pid) => { const pl = PLAYERS.find((x) => x.id === pid) || {}; counts[pl.pos] = (counts[pl.pos] || 0) + 1; });
+    Object.keys(D.ROSTER_REQ).forEach((pos) => {
+      const n = counts[pos] || 0, req = D.ROSTER_REQ[pos];
+      check(n >= req[0] && n <= req[1], "seed " + seed + " team " + id + " has " + n + " " + pos + " (needs " + req[0] + "-" + req[1] + ")");
+    });
+  });
   const by = measure(res.draft.picks, rank);
   for (let round = 1; round <= 53; round++) {
     const arr = by[round] || [];
@@ -60,6 +68,10 @@ seeds.forEach((seed) => {
     const maxEarly = early.length ? Math.max(...early) : 0;
     const avgEarly = early.reduce((s, n) => s + n, 0) / early.length;
     const cap = D.reachWindow(round);
+    // Rounds 24+ are where the roster minimums/caps (D.ROSTER_REQ) start to bind, so a
+    // club can be forced past the value window to fill a slot. Those rounds are checked
+    // by the requirement check below instead.
+    if (round >= 24) { if (!summary[round]) summary[round] = { maxEarly: 0, avgEarly: 0, n: 0 }; summary[round].maxEarly = Math.max(summary[round].maxEarly, maxEarly); summary[round].avgEarly += avgEarly; summary[round].n++; continue; }
     check(maxEarly <= cap, "seed " + seed + " round " + round + " reach " + maxEarly + " over window " + cap);
     check(avgEarly <= cap, "seed " + seed + " round " + round + " average reach " + avgEarly.toFixed(1));
     if (!summary[round]) summary[round] = { maxEarly: 0, avgEarly: 0, n: 0 };

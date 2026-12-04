@@ -59,8 +59,8 @@ check(dup === 0, "one player received two list rows");
 
 const app = fs.readFileSync(root + "js/app.js", "utf8");
 check(app.includes('const STORAGE = "afa-gm-franchise-builder-v029"'), "save key changed");
-check(app.includes("applied.locked") && app.includes("const fresh = !!force"), "existing saves can be recalibrated on load");
-check(app.includes("PFF grades are not stored"), "scout card still prints an estimated PFF number");
+check(app.includes("AFARatings.anchor(p)") && app.includes("restoreRatingDeltas()"), "existing saves are re-anchored to Madden on load");
+check(!/g-label">PFF<\/span><span class="g-val">\$\{/.test(app), "scout card prints an estimated PFF number");
 
 if (failures.length) {
   console.error("FAILED " + failures.length);

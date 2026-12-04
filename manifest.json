@@ -1,7 +1,7 @@
 {
-  "name": "AFA Franchise Builder",
-  "short_name": "AFA Franchise",
-  "description": "Alliance Football Association GM Franchise Builder — hire coaches, draft, trade, and run your club.",
+  "name": "Gridlock AFA",
+  "short_name": "Gridlock AFA",
+  "description": "Gridlock AFA \u2014 Alliance Football Association. Hire coaches, draft, trade, and run your club.",
   "start_url": "./index.html?v=054",
   "scope": "./",
   "display": "standalone",
@@ -35,5 +35,8 @@
       "purpose": "any"
     }
   ],
-  "categories": ["games", "sports"]
+  "categories": [
+    "games",
+    "sports"
+  ]
 }

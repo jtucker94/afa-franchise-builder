@@ -6,24 +6,26 @@
   <meta name="theme-color" content="#e0b145">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="AFA Franchise">
+  <meta name="apple-mobile-web-app-title" content="Gridlock AFA">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="description" content="Alliance Football Association GM Franchise Builder — hire coaches, draft, trade, and run your club.">
-  <title>GM Franchise Builder — Alliance Football Association</title>
+  <meta name="description" content="Gridlock AFA — Alliance Football Association. Hire coaches, draft, trade, and run your club.">
+  <title>Gridlock AFA — Alliance Football Association</title>
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="icon" type="image/svg+xml" href="assets/gridlock-afa-mark.svg">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=IBM+Plex+Mono:wght@500;700&family=IBM+Plex+Sans:wght@400;600;700&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=054">
-  <link rel="stylesheet" href="css/mobile.css?v=054">
-  <link rel="stylesheet" href="css/broadcast.css?v=054">
-  <link rel="stylesheet" href="stadiums/stadium.css?v=054">
-  <link rel="stylesheet" href="dynasty/dynasty.css?v=054">
-  <link rel="stylesheet" href="gameday/gameday.css?v=054">
-  <link rel="stylesheet" href="careers/careers.css?v=054">
-  <link rel="stylesheet" href="careers/players-tab.css?v=054">
+  <link rel="stylesheet" href="css/style.css?v=055">
+  <link rel="stylesheet" href="css/mobile.css?v=055">
+  <link rel="stylesheet" href="css/hub-menu.css?v=055">
+  <link rel="stylesheet" href="css/broadcast.css?v=055">
+  <link rel="stylesheet" href="stadiums/stadium.css?v=055">
+  <link rel="stylesheet" href="dynasty/dynasty.css?v=055">
+  <link rel="stylesheet" href="gameday/gameday.css?v=055">
+  <link rel="stylesheet" href="careers/careers.css?v=055">
+  <link rel="stylesheet" href="careers/players-tab.css?v=055">
 </head>
 <body>
     <div id="app">
@@ -38,16 +40,18 @@
     </div>
     <section id="screen-boot" class="screen active">
       <div class="splash-wrap">
-        <img src="assets/gm-franchise-builder-logo.jpg" alt="GM Franchise Builder">
+        <img src="assets/gridlock-afa-logo.svg" alt="Gridlock AFA" data-brand-alt>
       </div>
       <div class="skip-hint">Click to skip</div>
+      <div class="boot-credit">Jordan Tucker</div>
+      <div class="boot-version" data-app-version></div>
     </section>
 
     <section id="screen-menu" class="screen">
       <div class="menu-card">
-        <img class="menu-logo" src="assets/gm-franchise-builder-logo.jpg" alt="GM Franchise Builder">
-        <p class="eyebrow">Working title · v0.1.44</p>
-        <h1>GM Franchise Builder</h1>
+        <img class="menu-logo" src="assets/gridlock-afa-mark.svg" alt="Gridlock AFA" data-brand-alt>
+        <p class="eyebrow">Alliance Football Association</p>
+        <h1 data-brand>Gridlock AFA</h1>
         <p class="sub">The NFL is gone. The Alliance Football Association is yours to build — 32 cities, one founding draft, total roster control.</p>
         <nav class="menu-grid" aria-label="Main menu">
           <button class="menu-tile menu-tile-primary" id="btn-play-story" type="button">
@@ -128,8 +132,8 @@
     <section id="screen-coaches" class="screen" aria-labelledby="coach-screen-title">
       <header class="topbar" role="banner">
         <div class="brand-lock">
-          <img src="assets/gm-franchise-builder-logo.jpg" alt="">
-          <div class="titles"><strong id="coach-screen-title">GM Franchise Builder</strong><span>Alliance Football Association</span></div>
+          <img src="assets/gridlock-afa-mark.svg" alt="">
+          <div class="titles"><strong id="coach-screen-title" data-brand>Gridlock AFA</strong><span>Alliance Football Association</span></div>
         </div>
         <span class="phase-chip" aria-current="step">Coach assignment</span>
         <div class="grow"></div>
@@ -169,8 +173,8 @@
     <section id="screen-draft" class="screen">
       <header class="topbar">
         <div class="brand-lock">
-          <img src="assets/gm-franchise-builder-logo.jpg" alt="">
-          <div class="titles"><strong>GM Franchise Builder</strong><span>AFA Founding Draft</span></div>
+          <img src="assets/gridlock-afa-mark.svg" alt="">
+          <div class="titles"><strong data-brand>Gridlock AFA</strong><span>AFA Founding Draft</span></div>
         </div>
         <span class="phase-chip">Alliance Football Association</span>
         <div class="grow"></div>
@@ -260,7 +264,7 @@
     <section id="screen-directory" class="screen" aria-labelledby="directory-title">
       <header class="topbar">
         <div class="brand-lock">
-          <img src="assets/gm-franchise-builder-logo.jpg" alt="">
+          <img src="assets/gridlock-afa-mark.svg" alt="">
           <div class="titles"><strong id="directory-title">Players</strong><span>Real NFL directory</span></div>
         </div>
         <div class="grow"></div>
@@ -272,7 +276,7 @@
     <section id="screen-scouting" class="screen" aria-labelledby="scouting-title">
       <header class="topbar">
         <div class="brand-lock">
-          <img src="assets/gm-franchise-builder-logo.jpg" alt="">
+          <img src="assets/gridlock-afa-mark.svg" alt="">
           <div class="titles"><strong id="scouting-title">Scouting</strong><span>NFL and your leagues</span></div>
         </div>
         <div class="grow"></div>
@@ -284,8 +288,8 @@
     <section id="screen-hub" class="screen">
       <header class="topbar">
         <div class="brand-lock">
-          <img src="assets/gm-franchise-builder-logo.jpg" alt="">
-          <div class="titles"><strong>GM Franchise Builder</strong><span>Season hub</span></div>
+          <img src="assets/gridlock-afa-mark.svg" alt="">
+          <div class="titles"><strong data-brand>Gridlock AFA</strong><span>Season hub</span></div>
         </div>
         <span class="phase-chip" id="hub-week-chip">Week 1</span>
         <div class="grow"></div>
@@ -300,36 +304,24 @@
         <button class="btn btn-sm btn-live" id="btn-sim-now" type="button">Simulate</button>
         <button class="btn btn-sm btn-danger" id="btn-hub-reset">Reset save</button>
       </header>
-      <nav class="hub-nav" id="hub-nav" aria-label="League menu">
+      <nav class="hub-nav hub-bar" id="hub-nav" aria-label="League menu">
         <button class="btn btn-sm btn-draft-tab" id="btn-hub-draft-room" type="button" hidden><span class="hub-nav-text">Draft Room</span></button>
-        <button class="btn btn-sm" data-tab="home" type="button"><span class="hub-nav-text">League Home</span></button>
-        <details class="nav-drop">
-          <summary class="btn btn-sm">Team</summary>
-          <div class="nav-drop-panel">
-            <button class="btn btn-sm" data-tab="roster" type="button"><span class="hub-nav-text">Roster</span></button>
-            <button class="btn btn-sm" data-tab="lineup" type="button"><span class="hub-nav-text">Depth Chart</span></button>
-          </div>
-        </details>
-        <button class="btn btn-sm" data-tab="players" type="button"><span class="hub-nav-text">Players</span></button>
-        <details class="nav-drop">
-          <summary class="btn btn-sm">Front Office</summary>
-          <div class="nav-drop-panel">
-            <button class="btn btn-sm" data-tab="trades" type="button"><span class="hub-nav-text">Trades</span></button>
-            <button class="btn btn-sm" data-tab="signings" type="button"><span class="hub-nav-text">Free Agency</span></button>
-          </div>
-        </details>
-        <details class="nav-drop">
-          <summary class="btn btn-sm">League</summary>
-          <div class="nav-drop-panel">
-            <button class="btn btn-sm" data-tab="slate" type="button"><span class="hub-nav-text">Schedule</span></button>
-            <button class="btn btn-sm" data-tab="standings" type="button"><span class="hub-nav-text">Standings</span></button>
-            <button class="btn btn-sm" data-tab="stadium" type="button"><span class="hub-nav-text">Stadium</span></button>
-            <button class="btn btn-sm" data-tab="dynasty" type="button"><span class="hub-nav-text">Dynasty</span></button>
-            <button class="btn btn-sm" data-tab="gameday" type="button"><span class="hub-nav-text">Game Day</span></button>
-            <button class="btn btn-sm" data-tab="college" type="button"><span class="hub-nav-text">College Scouting</span></button>
-          </div>
-        </details>
-        <button class="btn btn-sm" data-tab="sim" type="button"><span class="hub-nav-text">Play Week</span></button>
+        <button class="btn btn-sm hm-top" data-tab="home" type="button"><span class="hub-nav-text">Home</span></button>
+        <button class="btn btn-sm hm-top" data-tab="culture" data-section="team" type="button"><span class="hub-nav-text">Team</span></button>
+        <button class="btn btn-sm hm-top" data-tab="slate" data-section="schedule" type="button"><span class="hub-nav-text">Schedule</span></button>
+        <button class="btn btn-sm hm-top" data-tab="standings" data-section="league" type="button"><span class="hub-nav-text">League</span></button>
+        <button class="btn btn-sm hm-top" data-tab="roster" data-menu="roster" aria-haspopup="menu" aria-expanded="false" type="button"><span class="hub-nav-text">Roster</span><span class="hm-caret" aria-hidden="true"></span></button>
+        <div class="hm-hidden" hidden>
+          <button class="btn btn-sm" data-tab="sim" type="button">Play Week</button>
+          <button class="btn btn-sm" data-tab="lineup" type="button">Depth Chart</button>
+          <button class="btn btn-sm" data-tab="trades" type="button">Trade</button>
+          <button class="btn btn-sm" data-tab="signings" type="button">Free Agency</button>
+          <button class="btn btn-sm" data-tab="players" type="button">Players</button>
+          <button class="btn btn-sm" data-tab="stadium" type="button">Stadium</button>
+          <button class="btn btn-sm" data-tab="dynasty" type="button">Dynasty</button>
+          <button class="btn btn-sm" data-tab="gameday" type="button">Game Day</button>
+          <button class="btn btn-sm" data-tab="college" type="button">College Scouting</button>
+        </div>
       </nav>
       <div class="workspace" id="hub-body"></div>
     </section>
@@ -339,51 +331,53 @@
   <div id="scout-card" class="scout-card" hidden></div>
   <div id="toast" class="toast"></div>
   <aside id="real-news-ticker" class="real-news-ticker" hidden></aside>
-  <script src="js/players-nfl.js?v=054"></script>
-  <script src="js/prospects-college.js?v=054"></script>
-  <script src="js/data.js?v=054"></script>
-  <script src="js/sleeper-2026.js?v=054"></script>
-  <script src="js/sleeper-leagues.js?v=054"></script>
-  <script src="js/madden-nfl27-lists.js?v=054"></script>
-  <script src="js/madden-nfl27-ea.js?v=054"></script>
-  <script src="js/rating-sources.js?v=054"></script>
-  <script src="js/scout.js?v=054"></script>
-  <script src="js/grading.js?v=054"></script>
-  <script src="js/stats-2025.js?v=054"></script>
-  <script src="js/systems-data-bundle.js?v=054"></script>
-  <script src="js/systems-market.js?v=054"></script>
-  <script src="js/systems-rookie-scale.js?v=054"></script>
-  <script src="js/systems-injuries.js?v=054"></script>
-  <script src="stadiums/stadium-data.js?v=054"></script>
-  <script src="stadiums/stadiums.js?v=054"></script>
-  <script src="stadiums/stadium-ui.js?v=054"></script>
-  <script src="dynasty/coaches.js?v=054"></script>
-  <script src="dynasty/dynasty.js?v=054"></script>
-  <script src="gameday/engine.js?v=054"></script>
-  <script src="gameday/replay.js?v=054"></script>
-  <script src="gameday/gameday-ui.js?v=054"></script>
-  <script src="careers/careers-data.js?v=054"></script>
-  <script src="careers/careers-ui.js?v=054"></script>
-  <script src="careers/players-tab.js?v=054"></script>
-  <script src="js/bridge-v024.js?v=054"></script>
-  <script src="js/bridge-v025.js?v=054"></script>
-  <script src="js/mobile.js?v=054"></script>
-  <script src="js/draft-engine.js?v=054"></script>
-  <script src="js/refresh-clock.js?v=054"></script>
-  <script src="js/news-feed.js?v=054"></script>
-  <script src="js/real-status.js?v=054"></script>
-  <script src="js/league-scout.js?v=054"></script>
-  <script src="js/team-logos.js?v=054"></script>
-  <script src="js/news-ticker.js?v=054"></script>
-  <script src="js/workspace-data.js?v=054"></script>
-  <script src="js/workspace-ui.js?v=054"></script>
-  <script src="js/franchise-mode.js?v=054"></script>
-  <script src="js/sideline.js?v=054"></script>
-  <script src="js/team-cultures.js?v=054"></script>
-  <script src="js/team-theme.js?v=054"></script>
-  <script src="js/sortable-tables.js?v=054"></script>
-  <script src="js/player-attrs.js?v=054"></script>
-  <script src="js/trade-desk.js?v=054"></script>
-  <script src="js/app.js?v=054"></script>
+  <script src="js/brand.js?v=055"></script>
+  <script src="js/players-nfl.js?v=055"></script>
+  <script src="js/prospects-college.js?v=055"></script>
+  <script src="js/data.js?v=055"></script>
+  <script src="js/sleeper-2026.js?v=055"></script>
+  <script src="js/sleeper-leagues.js?v=055"></script>
+  <script src="js/madden-nfl27-lists.js?v=055"></script>
+  <script src="js/madden-nfl27-ea.js?v=055"></script>
+  <script src="js/rating-sources.js?v=055"></script>
+  <script src="js/scout.js?v=055"></script>
+  <script src="js/grading.js?v=055"></script>
+  <script src="js/stats-2025.js?v=055"></script>
+  <script src="js/systems-data-bundle.js?v=055"></script>
+  <script src="js/systems-market.js?v=055"></script>
+  <script src="js/systems-rookie-scale.js?v=055"></script>
+  <script src="js/systems-injuries.js?v=055"></script>
+  <script src="stadiums/stadium-data.js?v=055"></script>
+  <script src="stadiums/stadiums.js?v=055"></script>
+  <script src="stadiums/stadium-ui.js?v=055"></script>
+  <script src="dynasty/coaches.js?v=055"></script>
+  <script src="dynasty/dynasty.js?v=055"></script>
+  <script src="gameday/engine.js?v=055"></script>
+  <script src="gameday/replay.js?v=055"></script>
+  <script src="gameday/gameday-ui.js?v=055"></script>
+  <script src="careers/careers-data.js?v=055"></script>
+  <script src="careers/careers-ui.js?v=055"></script>
+  <script src="careers/players-tab.js?v=055"></script>
+  <script src="js/bridge-v024.js?v=055"></script>
+  <script src="js/bridge-v025.js?v=055"></script>
+  <script src="js/mobile.js?v=055"></script>
+  <script src="js/draft-engine.js?v=055"></script>
+  <script src="js/refresh-clock.js?v=055"></script>
+  <script src="js/news-feed.js?v=055"></script>
+  <script src="js/real-status.js?v=055"></script>
+  <script src="js/league-scout.js?v=055"></script>
+  <script src="js/team-logos.js?v=055"></script>
+  <script src="js/news-ticker.js?v=055"></script>
+  <script src="js/workspace-data.js?v=055"></script>
+  <script src="js/workspace-ui.js?v=055"></script>
+  <script src="js/franchise-mode.js?v=055"></script>
+  <script src="js/sideline.js?v=055"></script>
+  <script src="js/team-cultures.js?v=055"></script>
+  <script src="js/team-theme.js?v=055"></script>
+  <script src="js/sortable-tables.js?v=055"></script>
+  <script src="js/player-attrs.js?v=055"></script>
+  <script src="js/trade-desk.js?v=055"></script>
+  <script src="js/hub-menu.js?v=055"></script>
+  <script src="js/app.js?v=055"></script>
 </body>
 </html>

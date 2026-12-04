@@ -1,6 +1,6 @@
-# GM Franchise Builder — AFA prototype v0.1
+# Gridlock AFA — AFA prototype (formerly GM Franchise Builder)
 
-Working title **GM Franchise Builder**. The retail name stays Franchise Builder. This folder is a playable, static Alliance Football Association (AFA) prototype.
+Display name **Gridlock AFA** (provisional; set in `js/brand.js`, plus the static `<title>`/meta in `index.html` and `manifest.json`). Earlier working title: GM Franchise Builder. The retail name stays Franchise Builder. This folder is a playable, static Alliance Football Association (AFA) prototype.
 
 ## How to open
 
@@ -13,7 +13,7 @@ No backend is required. Progress is stored in the browser's `localStorage` under
 
 ## How to play
 
-1. **Boot** — The GM Franchise Builder mark dissolves (~3 seconds) and holds a short gap (~2 seconds) before the main menu. Click to skip.
+1. **Boot** — The logo mark fades in and out over ~5 seconds before the main menu. Click to skip.
 2. **Play Story** — Choose **Commissioner's Desk** (all 32 clubs) or **Take a Club** (one franchise; the other 31 desks auto-fill).
 3. **Cold open** — The NFL has folded; the AFA rises. You are Jordan, charged with opening the league.
 4. **Coach assignment** — All 32 NFL head coaches from the 2025 season are free agents. Hire one for every AFA club. Use **Assist** (best remaining coach onto the selected or next vacant desk) or **Auto-assign remaining** to fill the board, then lock hires.

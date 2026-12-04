@@ -21,6 +21,38 @@
 
   const STARTER_NEED = { QB: 1, RB: 1, WR: 2, TE: 1, OT: 2, OG: 2, C: 1, DE: 2, DT: 2, LB: 3, CB: 2, S: 2, K: 1, P: 1 };
   const DEPTH_NEED = { QB: 2, RB: 3, WR: 5, TE: 2, OT: 3, OG: 3, C: 2, DE: 4, DT: 3, LB: 5, CB: 4, S: 3, K: 1, P: 1 };
+  // Jordan's simulated-draft roster targets (Madden-style 53), mapped onto the pool's
+  // positions: OT = 2 LT + 2 RT, OG = LG + RG, DE = 2 LE + 2 RE, LB = MLB + LOLB + ROLB
+  // (2-3 each), S = FS + SS (2-3 each). WR is not in his list; 6 (max 7) keeps a
+  // normal Madden WR room. Mins total 47 of 53; the last 6 picks are best available
+  // under the caps.
+  const ROSTER_REQ = {
+    QB: [3, 3], RB: [4, 5], WR: [6, 7], TE: [3, 4], OT: [4, 4], OG: [2, 3], C: [1, 2],
+    DE: [4, 5], DT: [3, 4], LB: [6, 9], CB: [5, 6], S: [4, 6], K: [1, 1], P: [1, 1]
+  };
+  function rosterDeficits(counts) {
+    const out = {};
+    let total = 0;
+    Object.keys(ROSTER_REQ).forEach((pos) => {
+      const miss = Math.max(0, ROSTER_REQ[pos][0] - ((counts && counts[pos]) || 0));
+      if (miss) { out[pos] = miss; total += miss; }
+    });
+    return { byPos: out, total: total };
+  }
+  // Filter a board so a simulated pick can never break the targets: positions at
+  // their cap are skipped, and once the open slots only cover the missing minimums,
+  // only those positions are eligible.
+  function requirementBoard(board, roster, limit) {
+    const counts = countPositions(roster);
+    const slots = Math.max(0, (limit || 53) - (roster || []).length);
+    const def = rosterDeficits(counts);
+    const capped = board.filter((p) => !ROSTER_REQ[p.pos] || ((counts[p.pos] || 0) < ROSTER_REQ[p.pos][1]));
+    if (def.total > 0 && slots <= def.total) {
+      const need = capped.filter((p) => def.byPos[p.pos]);
+      if (need.length) return need;
+    }
+    return capped.length ? capped : board;
+  }
   const POS_PREMIUM = { QB: 1.22, OT: 1.18, DE: 1.16, CB: 1.14, WR: 1.12, DT: 1.08, TE: 1.06, OG: 1.05, C: 1.05, LB: 1.04, S: 1.03, RB: 0.86, K: 0.35, P: 0.32 };
   const GENERATED_FLOOR_YEAR = 2030;
 
@@ -349,9 +381,10 @@
 
   function recommend(opts) {
     opts = opts || {};
-    const board = (opts.board || []).filter((p) => p && p.id);
-    if (!board.length) return null;
     const roster = opts.roster || [];
+    let board = (opts.board || []).filter((p) => p && p.id);
+    if (!board.length) return null;
+    if (opts.requirements !== false) board = requirementBoard(board, opts.requirementRoster || roster, opts.rosterLimit || 53);
     const counts = countPositions(roster);
     const pickIndex = opts.pickIndex || 0;
     const round = opts.round || (Math.floor(pickIndex / 32) + 1);
@@ -823,6 +856,9 @@
     pickFreeAgent: pickFreeAgent,
     trimRoster: trimRoster,
     generateProspectClass: generateProspectClass,
+    ROSTER_REQ: ROSTER_REQ,
+    rosterDeficits: rosterDeficits,
+    requirementBoard: requirementBoard,
     PICKS_PER_ROUND: PICKS_PER_ROUND,
     pickSpot: pickSpot,
     ordinalWord: ordinalWord,

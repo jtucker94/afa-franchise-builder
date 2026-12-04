@@ -64,7 +64,7 @@
 
   function freshState() {
     return {
-      version: "0.1.44",
+      version: "0.1.45",
       phase: "menu",
       mode: null,
       userTeamId: null,
@@ -227,19 +227,49 @@
     });
     return AFADraft.clashesWithAny(p, owned);
   }
+  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.45";
   function save() {
     try {
       enforceUniquePlayers();
       captureActivePhase();
-      state.version = "0.1.44";
+      state.version = APP_VERSION;
+      try { captureRatingDeltas(); } catch (e) { /* ratings stay anchored */ }
       const payload = {
-        version: "0.1.44",
+        version: APP_VERSION,
         savedAt: Date.now(),
         state: state,
         ui: snapshotUi()
       };
-      localStorage.setItem(STORAGE, JSON.stringify(payload));
-    } catch (e) { /* ignore quota */ }
+      // v0.1.45: full play-by-play (~2 MB a game) and replay timelines are rebuilt on
+      // demand, so they never go into localStorage. Before this, one simulated week
+      // pushed the save past the browser quota and every later save silently failed,
+      // so a reload jumped back to the last good save (week 1).
+      const user = state.userTeamId;
+      const levels = [
+        function (k, v) { return k === "pbp" || k === "timeline" ? undefined : v; },
+        function (k, v) {
+          if (k === "pbp" || k === "timeline") return undefined;
+          if ((k === "box" || k === "statRows") && this && this.home && this.home !== user && this.away !== user) return undefined;
+          return v;
+        },
+        function (k, v) { return k === "pbp" || k === "timeline" || k === "box" || k === "statRows" ? undefined : v; }
+      ];
+      let saved = false;
+      let lastErr = null;
+      for (let i = 0; i < levels.length && !saved; i++) {
+        const lvl = levels[i];
+        try {
+          const raw = JSON.stringify(payload, function (k, v) { return lvl.call(this, k, v); });
+          localStorage.setItem(STORAGE, raw);
+          saved = true;
+          state.saveTrim = i;
+        } catch (e) { lastErr = e; }
+      }
+      if (!saved) {
+        console.warn("AFA save failed", lastErr);
+        if (!save._warned) { save._warned = true; try { toast("Save failed: browser storage is full. Progress since the last save may be lost."); } catch (e) {} }
+      }
+    } catch (e) { console.warn("AFA save error", e); }
   }
 
   function load() {
@@ -260,9 +290,9 @@
         return false;
       }
       const ver = savedState.version || parsed.version;
-      if (!["0.1.44","0.1.43","0.1.42","0.1.41","0.1.40","0.1.39","0.1.38","0.1.37","0.1.36","0.1.35","0.1.34","0.1.33","0.1.32","0.1.31","0.1.30","0.1.29","0.1.28","0.1.27","0.1.26","0.1.25","0.1.24","0.1.23","0.1.22","0.1.21","0.1.20","0.1.19","0.1.17","0.1.16","0.1.15","0.1.14","0.1.13","0.1.12","0.1.11","0.1.10","0.1.9","0.1.8","0.1.7","0.1.6","0.1.5","0.1.4","0.1.3","0.1.2","0.1.1","0.1"].includes(ver)) return false;
+      if (![APP_VERSION,"0.1.45","0.1.44","0.1.43","0.1.42","0.1.41","0.1.40","0.1.39","0.1.38","0.1.37","0.1.36","0.1.35","0.1.34","0.1.33","0.1.32","0.1.31","0.1.30","0.1.29","0.1.28","0.1.27","0.1.26","0.1.25","0.1.24","0.1.23","0.1.22","0.1.21","0.1.20","0.1.19","0.1.17","0.1.16","0.1.15","0.1.14","0.1.13","0.1.12","0.1.11","0.1.10","0.1.9","0.1.8","0.1.7","0.1.6","0.1.5","0.1.4","0.1.3","0.1.2","0.1.1","0.1"].includes(ver)) return false;
       state = Object.assign(freshState(), savedState);
-      state.version = "0.1.44";
+      state.version = APP_VERSION;
       try { normalizeDraftLabels(); } catch (e) { console.warn("draft label migrate", e); }
       if (!state.playerStats) state.playerStats = {};
       if (!state.teamIR) state.teamIR = {};
@@ -276,6 +306,7 @@
         try { window.AFAGrading.importNorms(state.gradingNorms); } catch (e) {}
       }
       try { seedGradesAndContracts(false); } catch (e) { console.warn("seed migrate", e); }
+      try { restoreRatingDeltas(); } catch (e) { console.warn("rating deltas", e); }
       try { ensureStadiums(); } catch (e) { console.warn("stadiums migrate", e); }
       try { ensureDynasty(); } catch (e) { console.warn("dynasty migrate", e); }
       if (typeof state.clockLimit !== "number") state.clockLimit = 15;
@@ -518,19 +549,19 @@
     if (!player || !player.scout) return "";
     const s = player.scout;
     const madden = (player.externalRatings && player.externalRatings.madden) || (window.AFARatings && AFARatings.lookup ? AFARatings.lookup(player) : null);
-    const basis = player.ratingBasis === "madden-nfl27-ea" || player.ratingBasis === "madden-nfl27-list" ? "Madden NFL 27" : "AFA pool";
+    const basis = player.ratingBasis === "madden-nfl27-ea" || player.ratingBasis === "madden-nfl27-list" ? "Madden NFL 27"
+      : player.ratingBasis === "madden-scale-estimate" ? "Madden-scale estimate, not on EA list"
+      : player.ratingBasis === "madden-rookie-estimate" ? "Rookie projection, Madden-style curve" : "AFA pool";
     return `
       <div class="scout-card-top">
         ${s.face}
         <div class="scout-id">
-          ${window.AFASideline ? AFASideline.portrait(player, scoutPrimary(player), scoutSecondary(player)) : ""}
           <h3 class="name">${player.name}</h3>
-          <div class="meta">#${jerseyNum(player)} · ${player.pos} · Age ${player.age}</div>
+          <div class="meta">#${jerseyNum(player)} · ${player.pos} · Age ${player.age}${player.college ? " · " + player.college : ""}</div>
           <div class="scout-grades">
-            <div class="scout-grade pff"><span class="g-label">PFF</span><span class="g-val">—</span><span class="g-sub">Not on record</span></div>
-            <div class="scout-grade madden"><span class="g-label">Madden NFL 27</span><span class="g-val">${madden ? madden.ovr : "—"}</span><span class="g-sub">${madden ? "list · " + madden.retrievedAt : "Not on record"}</span></div>
+            <div class="scout-grade madden"><span class="g-label">Madden NFL 27</span><span class="g-val">${madden ? madden.ovr : "—"}</span><span class="g-sub">${madden ? "EA Sports" : "Not on EA list"}</span></div>
             <div class="scout-grade gmfb"><span class="g-label">AFA overall</span><span class="g-val">${player.ovr}</span><span class="g-sub">${basis}</span></div>
-            ${player.grade && player.grade.statRating != null ? `<div class="scout-grade afa"><span class="g-label">Counting stats</span><span class="g-val">${player.grade.overall}</span><span class="g-sub">not the overall</span></div>` : ""}
+            ${player.grade && player.grade.statRating != null ? `<div class="scout-grade afa"><span class="g-label">Stat grade</span><span class="g-val">${player.grade.overall}</span><span class="g-sub">from season stats</span></div>` : ""}
           </div>
         </div>
       </div>
@@ -544,11 +575,9 @@
         ${cultureFitLine(player)}
         ${playerDraftLine(player) ? `<p class="help">${playerDraftLine(player)}</p>` : ""}
         ${window.AFA && AFA.sleeperHtml ? AFA.sleeperHtml(player) : ""}
-        <p class="help">${madden ? "Madden NFL 27 overall " + madden.ovr + " is from " + (madden.compiler || "the published list") + (madden.sourceUrl ? " (" + madden.sourceUrl + ")" : "") + ". It is not an EA roster file. Attribute bars are not shown." : "No Madden overall is stored for this player. The AFA number is not relabeled as Madden."} PFF grades are not stored and are not estimated.</p>
+        <p class="help">${madden ? "Rating source: EA Sports Madden NFL 27 (" + (madden.iteration || "ratings") + ", " + (madden.retrievedAt || "") + ")." : (player.ratingBasis === "madden-rookie-estimate" ? "Projected rookie rating on a Madden-style draft curve. Not an EA number." : "Not on EA's Madden 27 list; overall is a Madden-scale estimate.")}</p>
         ${window.AFACareersUI ? `<div class="scout-section-label">NFL career</div>${AFACareersUI.statsHtml(player.id)}` : ""}
-        <div class="scout-foot">The AFA overall is the draft and lineup number. ${player.ratingBasis === "madden-nfl27-ea" || player.ratingBasis === "madden-nfl27-list" ? "It was set from the Madden NFL 27 ratings page and the counting-stat grade did not replace it." : "Where no Madden page match exists, it stays the AFA pool number."}
-          ${window.AFAPlayersTab ? ` · <button type="button" class="btn btn-sm" data-profile="${player.id}">Full profile</button>` : ""}
-        </div>
+
       </div>`;
   }
 
@@ -814,6 +843,58 @@
     renderStory();
   }
 
+  // Live Sleeper import (read-only GETs to api.sleeper.app). The bundled
+  // AFA_SLEEPER_LEAGUES file is only the fallback when the network is down.
+  let sleeperIdIndex = null;
+  function poolIdForSleeper(sid) {
+    if (!sleeperIdIndex) {
+      sleeperIdIndex = Object.create(null);
+      (PLAYERS || []).forEach((p) => { if (p && p.sleeperId != null) sleeperIdIndex[String(p.sleeperId)] = p.id; });
+    }
+    return sleeperIdIndex[String(sid)] || (playerById("nfl_" + sid) ? "nfl_" + sid : null);
+  }
+  function liveImportLeague(key) {
+    const LG = (window.AFA_SLEEPER_LEAGUES && window.AFA_SLEEPER_LEAGUES.leagues) || {};
+    const L = LG[key];
+    if (!L) return Promise.resolve(null);
+    if (!ui.importLive) ui.importLive = {};
+    const ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = setTimeout(() => { if (ctl) ctl.abort(); }, 8000);
+    const opts = Object.assign({ cache: "no-store" }, ctl ? { signal: ctl.signal } : {});
+    const get = (u) => fetch(u, opts).then((r) => { if (!r.ok) throw new Error(u + " " + r.status); return r.json(); });
+    return Promise.all([
+      get("https://api.sleeper.app/v1/league/" + encodeURIComponent(L.leagueId) + "/rosters"),
+      get("https://api.sleeper.app/v1/state/nfl").catch(() => null)
+    ]).then(([rosters, nflState]) => {
+      clearTimeout(timer);
+      const mine = (rosters || []).find((r) => Number(r.roster_id) === Number(L.rosterId));
+      if (!mine || !Array.isArray(mine.players)) throw new Error("roster " + L.rosterId + " not found");
+      const ids = [];
+      const skipped = [];
+      mine.players.forEach((sid) => {
+        const id = poolIdForSleeper(sid);
+        if (id && ids.indexOf(id) < 0) ids.push(id);
+        else if (!id) skipped.push({ sid: String(sid), name: /^[A-Z]{2,3}$/.test(String(sid)) ? sid + " D/ST" : "Sleeper id " + sid, why: /^[A-Z]{2,3}$/.test(String(sid)) ? "team defense (not a person)" : "not in GMFB NFL pool" });
+      });
+      const live = { ids, skipped, fetchedAt: new Date().toISOString(), week: nflState && nflState.week != null ? nflState.week : null, season: nflState && nflState.season, live: true };
+      ui.importLive[key] = live;
+      return live;
+    }).catch((e) => {
+      clearTimeout(timer);
+      console.warn("Sleeper live import unavailable, using bundled snapshot", e && e.message);
+      ui.importLive[key] = { failed: true };
+      return null;
+    });
+  }
+  function importSource(key) {
+    const LG = (window.AFA_SLEEPER_LEAGUES && window.AFA_SLEEPER_LEAGUES.leagues) || {};
+    const L = LG[key];
+    if (!L) return null;
+    const live = ui.importLive && ui.importLive[key];
+    if (live && !live.failed && live.ids) return Object.assign({}, L, { ids: live.ids, skipped: live.skipped, asOf: "Live from Sleeper" + (live.week != null ? " · NFL week " + live.week : "") + " · " + live.fetchedAt.slice(0, 16).replace("T", " ") + " UTC", live: true });
+    return Object.assign({}, L, { asOf: "Bundled snapshot " + String(window.AFA_SLEEPER_LEAGUES.meta.fetchedAt).slice(0, 10) + (live && live.failed ? " (Sleeper unreachable)" : live ? "" : " (checking Sleeper…)"), live: false });
+  }
+
   function openFranchisePicker() {
     const box = $("franchise-picker");
     box.style.display = "block";
@@ -826,10 +907,14 @@
         <p class="eyebrow">Optional · Bring your Sleeper team</p>
         <div class="import-row">
           ${impBtn("", "Standard draft", "Founding draft from scratch")}
-          ${LG.ogffl ? impBtn("ogffl", "Import OGFFL", esc(LG.ogffl.teamName) + " · " + LG.ogffl.ids.length + " players") : ""}
-          ${LG.dd ? impBtn("dd", "Import Dynasty Domination", esc(LG.dd.teamName) + " · " + LG.dd.ids.length + " players") : ""}
+          ${LG.ogffl ? impBtn("ogffl", "Import OGFFL", esc(LG.ogffl.teamName) + " · " + importSource("ogffl").ids.length + " players") : ""}
+          ${LG.dd ? impBtn("dd", "Import Dynasty Domination", esc(LG.dd.teamName) + " · " + importSource("dd").ids.length + " players") : ""}
         </div>
-        <p class="help">${imp && LG[imp] ? `Your ${esc(LG[imp].league)} roster becomes your club's core: your first ${LG[imp].ids.length} founding-draft picks lock them in (keeper rounds), then the whole draft auto-assigns all 32 clubs around each head coach's scheme. No player can land on two teams. Snapshot ${esc(String(window.AFA_SLEEPER_LEAGUES.meta.fetchedAt).slice(0, 10))}${LG[imp].skipped.length ? " · skipped: " + LG[imp].skipped.map((x) => esc(x.name)).join(", ") : ""}.` : "Pick an import to play with your fantasy roster, or keep the standard draft."}</p>
+        <p class="help">${imp && LG[imp] ? (() => { const S = importSource(imp); return `Your ${esc(S.league)} roster becomes your club's core: your first ${S.ids.length} founding-draft picks lock them in (keeper rounds). No player can land on two teams. ${esc(S.asOf)}${S.skipped.length ? " · skipped: " + S.skipped.map((x) => esc(x.name)).join(", ") : ""}.`; })() : "Pick an import to play with your fantasy roster, or keep the standard draft."}</p>
+        ${imp && LG[imp] ? `<div class="import-row import-after" role="radiogroup" aria-label="After your imported players">
+          <button type="button" class="import-opt${ui.importAfter === "manual" ? " on" : ""}" data-import-after="manual"><b>Draft the rest myself</b><span>Your keepers lock in, then you make your remaining picks</span></button>
+          <button type="button" class="import-opt${ui.importAfter !== "manual" ? " on" : ""}" data-import-after="sim"><b>Simulate my remaining picks</b><span>Your keepers lock in, then the CPU fills your roster</span></button>
+        </div>` : ""}
       </div>
       <p class="eyebrow">Choose your franchise</p>
       <div class="team-assign-grid">
@@ -843,7 +928,16 @@
           </div>`).join("")}
       </div>`;
     box.querySelectorAll("[data-import]").forEach((el) => {
-      el.onclick = () => { ui.importKey = el.getAttribute("data-import"); openFranchisePicker(); };
+      el.onclick = () => {
+        const k = el.getAttribute("data-import");
+        ui.importKey = k;
+        if (k && ui.importLive) delete ui.importLive[k];
+        openFranchisePicker();
+        if (k) liveImportLeague(k).then(() => { if (ui.importKey === k && $("franchise-picker").style.display !== "none") openFranchisePicker(); });
+      };
+    });
+    box.querySelectorAll("[data-import-after]").forEach((el) => {
+      el.onclick = () => { ui.importAfter = el.getAttribute("data-import-after"); openFranchisePicker(); };
     });
     box.querySelectorAll("[data-pick-team]").forEach((el) => {
       el.onclick = () => chooseSingle(el.getAttribute("data-pick-team"));
@@ -859,7 +953,7 @@
     ui.viewTeamId = teamId;
     syncTeamTheme();
     const LG = (window.AFA_SLEEPER_LEAGUES && window.AFA_SLEEPER_LEAGUES.leagues) || {};
-    const L = ui.importKey && LG[ui.importKey];
+    const L = ui.importKey && LG[ui.importKey] ? importSource(ui.importKey) : null;
     applyNewRealStatus();
     const imported = L && window.AFARealStatus
       ? AFARealStatus.retainImportIds(L.ids, playerById)
@@ -869,7 +963,10 @@
       league: L.league,
       teamName: L.teamName,
       ids: imported ? imported.ids : L.ids.filter((id) => playerById(id)),
-      skipped: L.skipped.length
+      skipped: L.skipped.length,
+      asOf: L.asOf,
+      live: !!L.live,
+      afterKeepers: ui.importAfter === "manual" ? "manual" : "sim"
     } : null;
     save();
     toast(L ? "Imported " + state.sleeperImport.ids.length + " " + L.league + " players to the " + displayName(teamById(teamId)) + "." : "You run the " + displayName(teamById(teamId)) + ". CPU handles the other 31.");
@@ -879,7 +976,7 @@
   function ensureSingleDesks() {
     if (state.mode !== "single" || !state.userTeamId) return;
     // Fantasy import: the whole founding draft auto-assigns (imported core locked first, then every club fills)
-    state.desks = Object.fromEntries(TEAMS.map((t) => [t.id, t.id === state.userTeamId && !(state.sleeperImport && state.phase === "draft" && state.draftPick < TOTAL_PICKS) ? "manual" : "auto"]));
+    state.desks = Object.fromEntries(TEAMS.map((t) => [t.id, t.id === state.userTeamId && !(state.sleeperImport && state.sleeperImport.afterKeepers !== "manual" && state.phase === "draft" && state.draftPick < TOTAL_PICKS) ? "manual" : "auto"]));
   }
 
   /* ---------- STORY ---------- */
@@ -1433,6 +1530,8 @@
     return AFADraft.recommend({
       board: pool,
       roster: healthyRoster(teamId),
+      requirementRoster: rosterOf(teamId),
+      rosterLimit: ROUNDS,
       teamId: teamId,
       pickIndex: state.draftPick,
       scheme: schemeContext(teamId),
@@ -1891,28 +1990,56 @@
     return window.AFARatings && AFARatings.lookup ? AFARatings.lookup(p) : null;
   }
 
+  // Player objects are rebuilt from the data files on every load. Simulated
+  // progression since the Madden anchor is saved as small deltas so it survives
+  // a reload: ovr = anchor + delta, ovrBase (this season's anchor) = anchor + baseDelta.
+  function captureRatingDeltas() {
+    const d = {};
+    allPlayersList().forEach((p) => {
+      if (!p || p.maddenAnchor == null) return;
+      const a = (p.ovr | 0) - p.maddenAnchor;
+      const b = (p.ovrBase == null ? p.maddenAnchor : p.ovrBase) - p.maddenAnchor;
+      const c = p.ovrPreInjury != null ? (p.ovrPreInjury | 0) - p.maddenAnchor : null;
+      if (a || b || c != null) d[p.id] = c != null ? [a, b, c] : [a, b];
+    });
+    state.ratingDeltas = d;
+  }
+  function restoreRatingDeltas() {
+    const d = state.ratingDeltas;
+    if (!d) return;
+    Object.keys(d).forEach((id) => {
+      const p = playerById(id);
+      if (!p || p.maddenAnchor == null || !Array.isArray(d[id])) return;
+      p.ovr = Math.max(40, Math.min(99, p.maddenAnchor + (d[id][0] | 0)));
+      p.ovrBase = Math.max(40, Math.min(99, p.maddenAnchor + (d[id][1] | 0)));
+      // injury dips are temporary: keep the pre-injury number across a reload
+      if (d[id].length > 2 && d[id][2] != null) p.ovrPreInjury = Math.max(40, Math.min(99, p.maddenAnchor + (d[id][2] | 0)));
+    });
+  }
+
   function seedGradesAndContracts(force) {
     const statsPack = window.AFA_STATS_2025 || {};
     const G = window.AFAGrading;
     const vet = (window.AFABridge && window.AFABridge.veteranContractFor) || null;
     allPlayersList().forEach((p) => {
       const fresh = !!force;
-      if (!fresh && p.ovrBase == null) p.ovrBase = p.ovr;
-      const applied = fresh && window.AFARatings && AFARatings.applyFresh ? AFARatings.applyFresh(p) : null;
-      if (!fresh) p.externalRatings = { madden: sourcedMadden(p), pff: null };
+      // v0.1.45: every load and every new franchise re-anchors the overall to the
+      // sourced Madden NFL 27 number (or a labeled Madden-scale estimate when EA
+      // has no page for the player). Player objects are not part of the save, so
+      // this is what an existing save shows on reload. Rosters, records, picks,
+      // trades and stats are untouched.
+      if (window.AFARatings && AFARatings.anchor && !p.prospect && !p.fictional) AFARatings.anchor(p);
+      else if (p.ovrBase == null) p.ovrBase = p.ovr;
       if (G && (fresh || !p.grade)) {
         const lines = statsPack[p.id] || [];
         const prior = p.ovrBase != null ? p.ovrBase : p.ovr;
         let g = G.gradePlayer({ pos: p.pos, age: p.age, ovr: prior }, lines, { applyAge: false });
         if ((p.pos === "K" || p.pos === "P") && g && g.statRating != null && g.confidence >= 0.35) {
-          const blended = Math.round(0.25 * (p.ovrBase || 70) + 0.75 * g.statRating);
+          const blended = Math.round(0.25 * prior + 0.75 * g.statRating);
           g = Object.assign({}, g, { overall: Math.max(40, Math.min(99, blended)), explanation: (g.explanation || "") + " K/P stat lean applied." });
         }
+        // The counting-stat grade is informational only. It never replaces the overall.
         p.grade = g;
-        // A sourced Madden overall stays the game rating. The counting-stat grade is kept beside it.
-        if (applied && applied.locked) p.ovr = applied.src.ovr;
-        else if (state.useStatGrades && g && g.confidence > 0) p.ovr = g.overall;
-        else if (fresh) p.ovr = p.ovrBase;
       }
       if (!p.contract) p.contract = vet ? vet(p) : { apy: 1500000, capHit: 1500000, yearsRemaining: 2, kind: "veteran-founding" };
     });
@@ -2661,6 +2788,88 @@
     return label;
   }
 
+  // Depth chart editor (hub Depth Chart tab): one card per position, starters on top.
+  // Drag the ⋮⋮ grip (mouse or finger) or use Up/Down. Writes state.depthOrders, the
+  // same order buildLineup already uses for starters.
+  const DEPTH_STARTERS = { QB: 1, RB: 1, WR: 3, TE: 1, OT: 2, OG: 2, C: 1, DE: 2, DT: 2, LB: 3, CB: 2, S: 2, K: 1, P: 1 };
+  function depthEditorHTML(teamId, side) {
+    const positions = side === "defense" ? ["DE", "DT", "LB", "CB", "S"] : side === "special" ? ["K", "P"] : ["QB", "RB", "WR", "TE", "OT", "OG", "C"];
+    const cards = positions.map((pos) => {
+      const list = playersAtPos(teamId, pos);
+      const n = DEPTH_STARTERS[pos] || 1;
+      const rows = list.map((p, i) => `<div class="dz-row${i < n ? " starter" : ""}${p.onIR || (p.currentInjury && p.currentInjury.gamesRemaining > 0) ? " hurt" : ""}" data-dz-pid="${p.id}" data-dz-pos="${pos}">
+          <span class="dz-grip" data-drag-pid="${p.id}" data-drag-pos="${pos}" aria-label="Drag ${p.name}" title="Drag to reorder">⋮⋮</span>
+          <span class="dz-rank">${i < n ? "ST" : i + 1}</span>
+          <span class="dz-name" data-profile="${p.id}"><span class="jersey">#${jerseyNum(p)}</span> ${p.name}${p.onIR ? ' <span class="ir-tag">IR</span>' : ""}</span>
+          <span class="${ovrClass(p.ovr)} dz-ovr">${p.ovr}</span>
+          <span class="dz-btns"><button type="button" class="btn btn-sm" data-depth-up="${p.id}" data-depth-pos="${pos}" ${i === 0 ? "disabled" : ""} aria-label="Move up">▲</button><button type="button" class="btn btn-sm" data-depth-down="${p.id}" data-depth-pos="${pos}" ${i === list.length - 1 ? "disabled" : ""} aria-label="Move down">▼</button></span>
+        </div>`).join("");
+      return `<div class="dz-card"><div class="dz-h">${pos} <span>${n} starter${n > 1 ? "s" : ""} · ${list.length} on roster</span></div>${rows || '<div class="help">No players at this position.</div>'}</div>`;
+    }).join("");
+    return `<div class="dz-wrap"><p class="help">Drag ⋮⋮ or tap ▲▼ to set starters (ST) and backup order. Saved with your franchise and used for every game.</p><div class="dz-grid">${cards}</div></div>`;
+  }
+  function setDepthOrder(teamId, pos, pid, toIndex) {
+    const list = playersAtPos(teamId, pos).map((p) => p.id);
+    const i = list.indexOf(pid);
+    if (i < 0) return;
+    list.splice(i, 1);
+    list.splice(Math.max(0, Math.min(list.length, toIndex)), 0, pid);
+    if (!state.depthOrders) state.depthOrders = {};
+    if (!state.depthOrders[teamId]) state.depthOrders[teamId] = {};
+    state.depthOrders[teamId][pos] = list;
+    save();
+    if (document.querySelector("#screen-draft.active")) renderDraft(); else renderHub();
+  }
+  function bindDepthDrag() {
+    if (document.body._dzBound) return;
+    document.body._dzBound = true;
+    let drag = null;
+    document.body.addEventListener("pointerdown", (e) => {
+      const grip = e.target.closest("[data-drag-pid]");
+      if (!grip) return;
+      const row = grip.closest(".dz-row");
+      if (!row) return;
+      e.preventDefault();
+      const rect = row.getBoundingClientRect();
+      const ghost = row.cloneNode(true);
+      ghost.classList.add("dz-ghost");
+      ghost.style.width = rect.width + "px";
+      ghost.style.left = rect.left + "px";
+      ghost.style.top = rect.top + "px";
+      document.body.appendChild(ghost);
+      row.classList.add("dz-dragging");
+      drag = { pid: grip.getAttribute("data-drag-pid"), pos: grip.getAttribute("data-drag-pos"), row, ghost, dy: e.clientY - rect.top, id: e.pointerId };
+      try { grip.setPointerCapture(e.pointerId); } catch (err) {}
+    });
+    document.body.addEventListener("pointermove", (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      e.preventDefault();
+      drag.ghost.style.top = (e.clientY - drag.dy) + "px";
+      document.querySelectorAll(".dz-row.dz-over").forEach((r) => r.classList.remove("dz-over"));
+      drag.ghost.style.display = "none";
+      const under = document.elementFromPoint(e.clientX, e.clientY);
+      drag.ghost.style.display = "";
+      const tgt = under && under.closest(".dz-row");
+      if (tgt && tgt.getAttribute("data-dz-pos") === drag.pos && tgt !== drag.row) tgt.classList.add("dz-over");
+      // edge auto-scroll so long lists work on a phone
+      const sc = document.getElementById("hub-body");
+      if (sc) { if (e.clientY < 90) sc.scrollBy(0, -12); else if (e.clientY > innerHeight - 90) sc.scrollBy(0, 12); }
+    }, { passive: false });
+    const end = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const d = drag; drag = null;
+      d.ghost.remove();
+      d.row.classList.remove("dz-dragging");
+      const over = document.querySelector(".dz-row.dz-over");
+      document.querySelectorAll(".dz-row.dz-over").forEach((r) => r.classList.remove("dz-over"));
+      if (!over || e.type === "pointercancel") return;
+      const rows = Array.from(over.parentElement.querySelectorAll(".dz-row"));
+      setDepthOrder(depthTeamId(), d.pos, d.pid, rows.indexOf(over));
+    };
+    document.body.addEventListener("pointerup", end);
+    document.body.addEventListener("pointercancel", end);
+  }
+
   function renderLineupHTML(team) {
     const lu = buildLineup(team.id);
     const side = ui.lineupSide === "defense" ? "defense" : (ui.lineupSide === "special" ? "special" : "offense");
@@ -2700,6 +2909,7 @@
       <div class="field-wrap">
         <div class="field" data-formation="${lu.formation || "11"}">${slots.map(fieldSlotHTML).join("")}</div>
       </div>
+      ${depthEditorHTML(team.id, side)}
       <p class="help" style="margin-top:12px">Special teams</p>
       ${specialTable}
       <p class="help" style="margin-top:12px">${side === "offense" ? "Offense" : "Defense"} depth / bench</p>
@@ -3634,7 +3844,15 @@
     g.stadium = result.stadium;
     g.totals = result.totals;
     g.overtime = !!(result.totals && result.totals.overtime) || (result.plays || []).some((p) => p.period > 4 || p.quarter > 4);
-    if (isUserGame) state.lastWatchedGame = g;
+    try { g.playLog = buildPlayLog(result, g); } catch (e) { g.playLog = null; }
+    // Full play lists run ~2 MB a game. Keep one in memory (your latest game) so a
+    // phone does not hold hundreds of MB after a few simulated weeks.
+    if (isUserGame) {
+      if (state.lastWatchedGame && state.lastWatchedGame !== g) { state.lastWatchedGame.pbp = null; }
+      state.lastWatchedGame = g;
+    } else {
+      g.pbp = null;
+    }
 
     g.statRows = window.AFAFranchise ? AFAFranchise.statRows([].concat(
       (result.playerStatLines && result.playerStatLines.home) || [],
@@ -3694,11 +3912,21 @@
     [g.home, g.away].forEach((tid) => {
       const won = (tid === g.home ? g.hs > g.as : g.as > g.hs);
       rosterOf(tid).forEach((p, index) => {
+        // Healthy again: the temporary injury dip comes off in full.
+        if (p.ovrPreInjury != null && !p.onIR && !(p.currentInjury && p.currentInjury.gamesRemaining > 0)) {
+          p.ovr = p.ovrPreInjury;
+          delete p.ovrPreInjury;
+        }
+        // About one week in four a player's rating is reviewed (seeded, reproducible).
+        if (hashStr(p.id + ":" + state.seasonYear + ":" + state.week) % 4 !== 0) return;
         AFAFranchise.applyWeekly(p, {
           snaps: index < 22 ? 48 : 6,
           grade: Math.max(40, Math.min(99, (Number(p.ovr) || 70) + (won ? 6 : -4))),
           week: state.week
         });
+        // Madden-style in-season progression: small moves only. Keep the overall
+        // within 3 points of the season's Madden anchor.
+        if (p.ovrBase != null && typeof p.ovr === "number") p.ovr = Math.max(p.ovrBase - 3, Math.min(p.ovrBase + 3, p.ovr));
       });
     });
   }
@@ -3788,6 +4016,16 @@
           if (!p.progression) p.progression = [];
           p.progression.push({ week: "offseason", before: before, after: p.ovr, delta: swing.delta, reason: swing.reason, simulated: true });
         }
+        // Keep within a few points of the Madden baseline (research 8E): past ±3, pull
+        // back half the gap; never more than ±5.
+        if (p.maddenAnchor != null && typeof p.ovr === "number") {
+          let gap = p.ovr - p.maddenAnchor;
+          if (Math.abs(gap) > 3) gap = Math.round(gap / 2);
+          gap = Math.max(-5, Math.min(5, gap));
+          p.ovr = Math.max(40, Math.min(99, p.maddenAnchor + gap));
+        }
+        // The post-offseason overall is next season's anchor (Madden-style yearly update).
+        if (typeof p.ovr === "number") p.ovrBase = p.ovr;
       });
       if (window.AFACultures) {
         if (!state.cultureDrift) state.cultureDrift = {};
@@ -3921,6 +4159,7 @@
   }
 
   function renderHub() {
+    if (window._gdReplay) { try { window._gdReplay.destroy(); } catch (e) {} window._gdReplay = null; }
     // Old saves may already be on hub while the founding draft era is still open
     if (draftInProgress()) {
       toast("Draft still open.");
@@ -3945,6 +4184,7 @@
     document.querySelectorAll("#hub-nav [data-tab]").forEach((b) => {
       b.classList.toggle("on", b.getAttribute("data-tab") === ui.hubTab);
     });
+    if (window.AFAHubMenu) { try { AFAHubMenu.sync(ui.hubTab); } catch (e) {} }
 
     const body = $("hub-body");
     if (ui.hubTab === "home") body.innerHTML = renderLeagueHomeHTML(vt);
@@ -4370,6 +4610,35 @@
     return g;
   }
 
+  // Short simulated play-by-play summary kept with each game (and in the save):
+  // scoring plays, turnovers, big plays, injuries. Simulated AFA events only.
+  function buildPlayLog(result, g) {
+    const plays = (result && result.plays) || [];
+    const name = (side) => { const t = teamById(side === "home" ? g.home : g.away); return t ? t.abbr || t.nick : side; };
+    const clock = (sec) => { sec = Math.max(0, sec | 0); return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0"); };
+    const lines = [];
+    plays.forEach((p) => {
+      if (!p) return;
+      const score = p.touchdown || (p.fg && p.made !== false && p.fgGood !== false && p.points !== 0) || p.safety;
+      const key = score || p.interception || p.fumble || (Math.abs(p.yards || 0) >= 30 && !p.punt && !p.kickoff);
+      if (!key) return;
+      const tag = p.touchdown ? "TD" : p.fg ? "FG" : p.safety ? "SAF" : p.interception ? "INT" : p.fumble ? "FUM" : "BIG";
+      const text = String(p.label || p.text || p.desc || "").replace(/\s+/g, " ").trim();
+      if (!text) return;
+      lines.push({ q: p.quarter || p.period || null, clock: p.clockBefore != null ? clock(p.clockBefore) : "", team: name(p.side), tag: tag,
+        text: text.slice(0, 140), score: p.homeScore != null ? name("away") + " " + p.awayScore + " · " + name("home") + " " + p.homeScore : "" });
+    });
+    const inj = ((result && result.injuries) || []).slice(0, 4).map((x) => ({ q: x.quarter || null, clock: "", team: "", tag: "INJ",
+      text: String((x.name || (x.player && x.player.name) || (playerById(x.playerId || x.id) || {}).name || "A player") + " injured" + (x.injury || x.type ? " (" + (x.injury || x.type) + ")" : "") + (x.gamesOut || x.games ? ", out " + (x.gamesOut || x.games) + " wk" : "")), score: "" }));
+    return lines.slice(0, 14).concat(inj);
+  }
+  function playLogHtml(g) {
+    const log = g && g.playLog;
+    if (!log || !log.length) return "";
+    return `<div class="play-log"><h4>Play-by-play <span class="sim-tag">Simulated</span></h4><ol>${log.map((l) =>
+      `<li class="pl-${l.tag.toLowerCase()}"><span class="pl-tag">${l.tag}</span><span class="pl-when">${l.q ? "Q" + l.q : ""} ${l.clock}</span><span class="pl-text">${l.team ? "<b>" + l.team + "</b> " : ""}${l.text}${l.score ? ` <em>${l.score}</em>` : ""}</span></li>`).join("")}</ol></div>`;
+  }
+
   function boxScoreTable(g) {
     const rows = g.statRows || [];
     if (!rows.length) return `<p class="help">Simulated final: no player lines were stored for this game.</p>`;
@@ -4433,12 +4702,13 @@
       <div id="gamedayMount"></div>`;
     if (g && g.timeline && (g.timeline.events || g.timeline).length && ui.replayView !== "off") {
       body += `<div class="panel" style="margin-top:12px"><div class="panel-h"><strong>Last watched · ${displayName(teamById(g.home))} ${g.hs}–${g.as} ${displayName(teamById(g.away))}</strong> · ${ui.replayView}</div>
-        <div class="panel-b"><canvas id="gameday-replay" width="960" height="540" style="width:100%;background:#0a1a10;border-radius:8px"></canvas></div></div>`;
+        <div class="panel-b"><canvas id="gameday-replay" width="960" height="540" style="width:100%;background:#0a1a10;border-radius:8px"></canvas>${playLogHtml(g)}</div></div>`;
     } else if (g) {
       body += `<div class="panel" style="margin-top:12px"><div class="panel-b">
         <strong>${displayName(teamById(g.home))} ${g.hs}–${g.as} ${displayName(teamById(g.away))}</strong>
         <p class="help">Simulated AFA result. ${ui.replayView === "off" ? "Replay is off, so this is the box score only." : "No timeline yet. Watch the next slate game for the play-by-play."}</p>
         ${boxScoreTable(g)}
+        ${playLogHtml(g)}
       </div></div>`;
     } else {
       body += `<p class="help">Click <strong>Watch next slate game</strong> to sim your upcoming matchup with a full timeline.</p>`;
@@ -4542,6 +4812,12 @@
       <span class="help">${place}${state.seasonDone && view === SEASON_WEEKS ? " · Season final" : ""} · ${week.length} games${byes.length ? " · Byes: " + byes.map((id) => teamById(id).abbr).join(", ") : ""}</span>
       ${simHere ? '<button type="button" class="btn btn-sm btn-live" id="btn-slate-sim">Simulate this week</button>' : ""}
     </div>
+    ${!state.seasonDone && state.schedule && state.schedule.length ? `<div class="quick-sim">
+      <label for="quick-sim-week">Quick sim</label>
+      <select id="quick-sim-week">${Array.from({ length: SEASON_WEEKS - current + 1 }, (_, i) => current + i).map((w) => `<option value="${w}">${w === SEASON_WEEKS ? "Through week " + w + " (season end)" : "Through week " + w}</option>`).join("")}</select>
+      <button type="button" class="btn btn-sm btn-primary" id="btn-quick-sim">Go</button>
+      <span class="help">Simulated AFA games. Stops early if the season ends.</span>
+    </div>` : ""}
       <div class="slate" style="margin-top:12px">
         ${week.map((g) => {
           const h = teamById(g.home); const a = teamById(g.away);
@@ -4554,7 +4830,29 @@
             <div class="side ${hw ? "winner" : ""}"><div class="nm">${logoImg(h, "sm")} ${h.city} ${h.nick}</div><div class="sc">${g.played ? g.hs : ""}</div></div>
           </div>`;
         }).join("")}
-      </div>`;
+      </div>
+      ${(() => { const mine = week.find((g) => g.played && state.userTeamId && (g.home === state.userTeamId || g.away === state.userTeamId)); return mine && mine.playLog && mine.playLog.length ? `<div class="panel" style="margin-top:12px"><div class="panel-b">${playLogHtml(mine)}</div></div>` : ""; })()}`;
+  }
+
+  // Quick sim: simulate whole weeks through week n (inclusive) without opening each game.
+  function simToWeek(n) {
+    n = Math.max(1, Math.min(SEASON_WEEKS, Number(n) || state.week));
+    let guard = 0;
+    const start = state.week;
+    while (!state.seasonDone && state.week <= n && guard < 25) {
+      const week = state.schedule[state.week - 1];
+      if (!week) break;
+      week.forEach((g) => { if (!g.played) simGame(g); });
+      if (state.week >= SEASON_WEEKS) { state.seasonDone = true; endSeasonRecalibrate(); break; }
+      state.week += 1;
+      guard += 1;
+      try { shopCpuWeek(); } catch (e) {}
+    }
+    save();
+    toast(state.seasonDone ? "Regular season complete. Simulated results." : "Simulated weeks " + start + "–" + (state.week - 1) + ". Simulated results.");
+    ui.slateWeek = state.seasonDone ? SEASON_WEEKS : state.week;
+    ui.hubTab = state.seasonDone ? "standings" : "slate";
+    renderHub();
   }
 
   function renderRosterHTML(team) {
@@ -5061,6 +5359,12 @@
         renderHub();
       };
     });
+    const qs = $("btn-quick-sim");
+    if (qs) qs.onclick = () => {
+      const sel = $("quick-sim-week");
+      qs.disabled = true; qs.textContent = "Simming…";
+      setTimeout(() => simToWeek(sel ? sel.value : state.week), 30);
+    };
     const slateSim = $("btn-slate-sim");
     if (slateSim) slateSim.onclick = () => simWeek();
     document.querySelectorAll("[data-home-tab]").forEach((b) => {
@@ -5166,6 +5470,11 @@
       }
       const canvas = $("gameday-replay");
       const g = state.lastWatchedGame;
+      // One replay loop at a time. Each re-render used to start another
+      // requestAnimationFrame loop on the same canvas without stopping the old one,
+      // so pressing a view or play button stacked loops drawing different times:
+      // the erratic, jumpy motion.
+      if (window._gdReplay) { try { window._gdReplay.destroy(); } catch (e) {} window._gdReplay = null; }
       if (canvas && g && g.timeline && ui.replayView !== "off" && AFAGameDay.replay) {
         try {
           const player = AFAGameDay.replay.createReplay(canvas, g.timeline, { view: ui.replayView });
@@ -5358,16 +5667,45 @@
   /* ---------- COLLEGE DRAFT ---------- */
   let collegeRegistered = false;
   function collegePool() { return (window.AFA_COLLEGE_PROSPECTS || []); }
+  // Madden-style rookie overalls: rank inside each class on the compiled big board
+  // (old board overall, then file order) mapped onto Madden's rookie curve.
+  function rookieCurveClass(list, rankOf) {
+    if (!window.AFARatings || !AFARatings.rookieOvr) return;
+    (list || []).forEach((p, i) => {
+      if (!p || p.ratingBasis === "madden-rookie-estimate") return;
+      // College players have no EA page yet, and a name lookup could borrow a
+      // veteran's number, so rookies always use the labeled curve.
+      if (p.boardOvr == null) p.boardOvr = p.ovr;
+      p.boardRank = rankOf(p, i);
+      p.ovr = AFARatings.rookieOvr(p.boardRank);
+      p.ratingBasis = "madden-rookie-estimate";
+      p.ovrBase = p.ovr;
+    });
+  }
+  function rookieCurveCollege() {
+    const byClass = {};
+    collegePool().forEach((p, i) => { const y = p.draftClass || p.year || 0; (byClass[y] = byClass[y] || []).push({ p, i }); });
+    Object.keys(byClass).forEach((y) => {
+      const rows = byClass[y].slice().sort((a, b) => ((b.p.boardOvr != null ? b.p.boardOvr : b.p.ovr) - (a.p.boardOvr != null ? a.p.boardOvr : a.p.ovr)) || (a.i - b.i));
+      const rank = new Map(rows.map((r, k) => [r.p, k + 1]));
+      rookieCurveClass(rows.map((r) => r.p), (p) => rank.get(p));
+    });
+  }
   function registerCollegeProspects() {
     if (collegeRegistered) return;
     collegeRegistered = true;
+    try { rookieCurveCollege(); } catch (e) { console.warn("rookie curve", e); }
     if (window.AFA && typeof window.AFA.registerPlayers === "function") window.AFA.registerPlayers(collegePool());
   }
   function collegeYear() { return state.draftYear || state.seasonYear || 2027; }
   function rehydrateGeneratedClasses() {
     const gc = state && state.generatedClasses;
     if (!gc || !window.AFA || typeof AFA.registerPlayers !== "function") return;
-    Object.keys(gc).forEach((y) => { if (Array.isArray(gc[y])) AFA.registerPlayers(gc[y]); });
+    Object.keys(gc).forEach((y) => {
+      if (!Array.isArray(gc[y])) return;
+      try { rookieCurveClass(gc[y], (p, i) => i + 1); } catch (e) { console.warn("rookie curve gen", e); }
+      AFA.registerPlayers(gc[y]);
+    });
   }
   function ensureGeneratedClass(year) {
     if (!state.generatedClasses) state.generatedClasses = {};
@@ -5377,6 +5715,7 @@
       collegePool().forEach((p) => avoid.push(p));
       Object.keys(state.generatedClasses).forEach((y) => (state.generatedClasses[y] || []).forEach((p) => avoid.push(p)));
       state.generatedClasses[year] = window.AFADraft ? AFADraft.generateProspectClass(year, avoid) : [];
+      try { rookieCurveClass(state.generatedClasses[year], (p, i) => i + 1); } catch (e) { console.warn("rookie curve gen", e); }
     }
     if (window.AFA && typeof AFA.registerPlayers === "function") AFA.registerPlayers(state.generatedClasses[year]);
     return state.generatedClasses[year];
@@ -5663,7 +6002,8 @@
         <div class="panel"><div class="panel-h"><strong>Prospect board</strong><span class="help">${cd.board.length} available · click to draft</span></div>
           <div class="panel-b">
             <div class="chips">${["ALL"].concat(POSITIONS).map((p) => `<button class="chip ${pos === p ? "on" : ""}" data-cpos="${p}">${p}</button>`).join("")}</div>
-            ${playerTable("college-board", pool, [["ovr", "OVR"], ["name", "Prospect"], ["pos", "Pos"], ["college", "College"], ["age", "Age"]], (p) => `<tr data-cpick="${p.id}" data-scout="${p.id}" data-player-id="${p.id}" class="${mine ? "" : "dim"}"><td class="${ovrClass(p.ovr)}">${p.ovr}</td><td class="name-col">${p.name}${p.fictional ? " <span class='help'>(Fictional)</span>" : ""} <button type="button" class="btn btn-sm" data-profile="${p.id}" title="Full profile" onclick="event.stopPropagation()">▣</button></td><td><span class="pos-pill pos-${p.pos}">${p.pos}</span></td><td>${p.fictional ? "Fictional" : (p.college || "—")}</td><td>${p.age == null ? "—" : p.age}</td></tr>`)}
+            <p class="help rookie-proj-note">Proj OVR is a <b>projected rookie rating</b> on a Madden-style curve from each prospect's big-board rank (top-5 pick ≈ 75–78, end of round 1 ≈ 70, day 3 ≈ 55–64). It is not an EA Madden number; EA has not rated these players yet.</p>
+            ${playerTable("college-board", pool.map((p) => Object.assign({}, p, { projRd: p.boardRank ? (p.boardRank <= 224 ? Math.ceil(p.boardRank / 32) : 8) : 9 })), [["ovr", "Proj OVR"], ["projRd", "Proj Rd"], ["name", "Prospect"], ["pos", "Pos"], ["college", "College"], ["age", "Age"]], (p) => `<tr data-cpick="${p.id}" data-scout="${p.id}" data-player-id="${p.id}" class="${mine ? "" : "dim"}"><td class="${ovrClass(p.ovr)}">${p.ovr}</td><td>${p.projRd <= 7 ? "R" + p.projRd : "UDFA"}</td><td class="name-col">${p.name}${p.fictional ? " <span class='help'>(Fictional)</span>" : ""} <button type="button" class="btn btn-sm" data-profile="${p.id}" title="Full profile" onclick="event.stopPropagation()">▣</button></td><td><span class="pos-pill pos-${p.pos}">${p.pos}</span></td><td>${p.fictional ? "Fictional" : (p.college || "—")}</td><td>${p.age == null ? "—" : p.age}</td></tr>`)}
           </div></div>
         <div class="panel"><div class="panel-h"><strong>Pick feed</strong></div><div class="panel-b">${feed}</div></div>
       </div>
@@ -5948,6 +6288,7 @@
     $("btn-clear-coach").onclick = unassignSelected;
     $("btn-lock-coaches").onclick = lockCoaches;
     // Delegated scout card for hub / dynamic lists (hover + tap)
+    bindDepthDrag();
     if (!document.body._depthBound) {
       document.body._depthBound = true;
       document.body.addEventListener("click", (e) => {
@@ -6108,7 +6449,7 @@
     seedGradesAndContracts, simRestOfSeason, endSeasonRecalibrate, simGame, legacySimGame,
     ensureStadiums, ensureDynasty, dynastyEndSeason, stadiumOffseason, runPlayoffs, playoffResult, ensureCoachPool, clearLeagueInjuries, hireReplacementCoach, refillRostersFromFA, rebuildFreeAgency, syncCoachToDynasty, watchLiveGame, picksOwnedBy, ensurePicks, generateSchedule, validateSchedule, SEASON_WEEKS, GAMES_PER_TEAM,
     teamCapHit, playerTradeValue, cutPlayer, signPlayer, queueTrade, getState: () => state, getUi: () => ui, showScoutCard, hideScoutCard, bindScoutHover,
-    foldStatLines, teamPower, AFA_CAP, hashStr, TEAMS: () => TEAMS, rosterOf, playerById
+    foldStatLines, teamPower, AFA_CAP, hashStr, TEAMS: () => TEAMS, rosterOf, playerById, setDepthOrder, playersAtPos, simToWeek
   };
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);

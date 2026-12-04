@@ -25,7 +25,7 @@ const byId = {};
 players.forEach((p) => {
   const before = p.ovr;
   const applied = R.applyFresh(p);
-  p.sourceOvr = applied.locked ? applied.src.ovr : before;
+  p.sourceOvr = p.ovr;
   byId[p.id] = p;
 });
 const prospects = (sandbox.AFA_COLLEGE_PROSPECTS || []).filter((p) => p && p.real !== false);

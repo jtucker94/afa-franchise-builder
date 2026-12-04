@@ -126,7 +126,7 @@
 
   root.AFA = {
     version: "0.1.14",
-    title: "GM Franchise Builder",
+    title: (root.AFA_BRAND && root.AFA_BRAND.NAME) || "Gridlock AFA",
     league: "Alliance Football Association",
     leagueAbbr: "AFA",
     TEAMS,

@@ -43,7 +43,9 @@ button, input, select { font-family: inherit; }
 
 /* ---------- BOOT ---------- */
 #screen-boot {
-  background: #07122a;
+  /* Exactly the logo art's own edge navy (sampled rgb(0,17,43)), so the fading art and
+     the page behind it are one colour and no square seam shows. */
+  background: #00112b;
   align-items: center;
   justify-content: center;
   cursor: pointer;
@@ -51,23 +53,32 @@ button, input, select { font-family: inherit; }
 #screen-boot .splash-wrap {
   width: min(72vw, 560px);
   opacity: 0;
-  filter: blur(10px);
-  animation: splashDissolve 3s ease forwards;
+  animation: splashDissolve 5s cubic-bezier(.4, 0, .2, 1) forwards;
 }
-#screen-boot img { width: 100%; height: auto; display: block; }
+#screen-boot img {
+  width: 100%;
+  height: auto;
+  display: block;
+  /* The splash PNG's navy backing was flattened to exactly #00112b (same as the page),
+    and the fade is opacity only (no blur or saturate filter),
+     so no square or hue seam shows while it fades. */
+}
 #screen-boot .skip-hint {
   position: absolute;
-  bottom: 28px;
+  color: rgba(214, 224, 240, 0.55) !important;
+  animation: skipIn 5s ease forwards;
+  bottom: calc(44px + env(safe-area-inset-bottom, 0px));
   color: var(--faint);
   letter-spacing: 0.18em;
   font-size: 11px;
   text-transform: uppercase;
 }
 @keyframes splashDissolve {
-  0% { opacity: 0; filter: blur(12px) saturate(0.7); transform: scale(0.96); }
-  18% { opacity: 1; filter: blur(0) saturate(1); transform: scale(1); }
-  72% { opacity: 1; filter: blur(0) saturate(1); transform: scale(1); }
-  100% { opacity: 0; filter: blur(16px) saturate(0.6); transform: scale(1.03); }
+  0% { opacity: 0; transform: scale(0.97); }
+  22% { opacity: 1; transform: scale(1); }
+  68% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.02); }
+}
 }
 
 /* ---------- MENU ---------- */
@@ -1656,12 +1667,15 @@ body.save-cta-hover .save-fab:not(:hover):not(:focus-visible) {
 .btn-draft-tab[hidden] { display: none !important; }
 
 .draft-complete {
-  position: absolute;
-  inset: 0;
+  position: fixed;
+  inset: 0 0 calc(var(--rnt-h, 64px) + var(--rnt-bottom, 0px)) 0;
   z-index: 60;
   display: grid;
-  place-items: center;
-  padding: 28px 16px;
+  justify-items: center;
+  align-content: start;
+  overflow-y: auto;
+  /* clear the fixed news ticker so "Continue to season hub" is never hidden under it */
+  padding: 28px 16px 20px;
   background:
     radial-gradient(ellipse at 50% 30%, rgba(201,162,39,0.22), transparent 50%),
     rgba(5,7,12,0.92);
@@ -1669,6 +1683,7 @@ body.save-cta-hover .save-fab:not(:hover):not(:focus-visible) {
 }
 .draft-complete[hidden] { display: none !important; }
 .draft-complete-card {
+  margin: auto 0; /* centered when it fits, top-aligned and scrollable when it doesn't */
   width: min(560px, 94vw);
   max-width: 100%;
   text-align: center;
@@ -2339,3 +2354,25 @@ body.team-themed .rnt-kicker {
   .team-corner-logo { width: 28px; height: 28px; top: 8px; right: 8px; }
   body.team-themed .topbar { padding-right: 44px; }
 }
+
+#screen-boot .boot-credit {
+  position: absolute;
+  right: calc(18px + env(safe-area-inset-right, 0px));
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: rgba(190, 200, 216, 0.42);
+  pointer-events: none;
+}
+#screen-boot .boot-version {
+  position: absolute;
+  left: calc(18px + env(safe-area-inset-left, 0px));
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: rgba(190, 200, 216, 0.42);
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+@keyframes skipIn { 0%, 30% { opacity: 0; } 45%, 85% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #screen-boot .splash-wrap { animation-duration: 5s; transform: none !important; } }

@@ -14,7 +14,7 @@
     const swUrl = new URL("sw.js", window.location.href).href;
     navigator.serviceWorker.register(swUrl, { scope: "./" }).then((reg) => {
       window.__AFA_SW = reg;
-      reg.update().catch(() => {});
+      if (reg && reg.update) reg.update().catch(() => {});
     }).catch((err) => {
       console.warn("[AFA PWA] SW register failed", err);
     });
@@ -314,13 +314,18 @@
         '<button type="button" class="btn btn-primary" id="rotate-continue">Continue anyway</button></div>';
       document.body.appendChild(el);
       el.querySelector("#rotate-continue").onclick = () => {
-        try { sessionStorage.setItem("afa-portrait-ok", "1"); } catch (e) {}
+        try { sessionStorage.setItem("afa-portrait-ok", "1"); localStorage.setItem("afa-portrait-ok", "1"); } catch (e) {}
         el.hidden = true;
       };
     }
     let dismissed = false;
-    try { dismissed = sessionStorage.getItem("afa-portrait-ok") === "1"; } catch (e) {}
-    el.hidden = !portrait || dismissed;
+    try { dismissed = sessionStorage.getItem("afa-portrait-ok") === "1" || localStorage.getItem("afa-portrait-ok") === "1"; } catch (e) {}
+    // Never cover the splash; ask once (remembered), since the phone layout is portrait-first now.
+    const onBoot = !!document.querySelector("#screen-boot.active");
+    el.hidden = !portrait || dismissed || onBoot;
+    if (onBoot && portrait && !dismissed && !ensureRotateHint._wait) {
+      ensureRotateHint._wait = setInterval(() => { if (!document.querySelector("#screen-boot.active")) { clearInterval(ensureRotateHint._wait); ensureRotateHint(); } }, 400);
+    }
   }
 
   function boot() {
@@ -340,10 +345,15 @@
     // Watch screen class changes
     const app = $("app");
     if (app) {
+      // Reset scroll only when the active screen actually changes. Any class toggle
+      // inside #app (a dragged depth row, a menu highlight) used to jump the page to the top.
+      let lastScreen = (document.querySelector(".screen.active") || {}).id || null;
       new MutationObserver(() => {
         syncBodyScreenClass();
         const active = document.querySelector(".screen.active");
-        if (active && active.id) resetScreenScroll(active.id.replace(/^screen-/, ""));
+        const id = active && active.id ? active.id : null;
+        if (id && id !== lastScreen) resetScreenScroll(id.replace(/^screen-/, ""));
+        lastScreen = id;
       }).observe(app, { attributes: true, subtree: true, attributeFilter: ["class"] });
     }
     MQ.addEventListener?.("change", () => {
