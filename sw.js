@@ -64,6 +64,7 @@ const SHELL_URLS = [
   "./js/franchise-mode.js?v=055",
   "./js/sideline.js?v=055",
   "./js/team-cultures.js?v=055",
+  "./js/brand.js?v=055",
   "./js/team-theme.js?v=055",
   "./js/sortable-tables.js?v=055",
   "./js/player-attrs.js?v=055",

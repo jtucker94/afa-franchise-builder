@@ -6,10 +6,10 @@
   <meta name="theme-color" content="#e0b145">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="AFA Franchise">
+  <meta name="apple-mobile-web-app-title" content="Gridlock AFA">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="description" content="Alliance Football Association GM Franchise Builder — hire coaches, draft, trade, and run your club.">
-  <title>GM Franchise Builder — Alliance Football Association</title>
+  <meta name="description" content="Gridlock AFA — Alliance Football Association. Hire coaches, draft, trade, and run your club.">
+  <title>Gridlock AFA — Alliance Football Association</title>
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
@@ -39,16 +39,16 @@
     </div>
     <section id="screen-boot" class="screen active">
       <div class="splash-wrap">
-        <img src="assets/gm-franchise-builder-logo-splash.png" alt="GM Franchise Builder">
+        <img src="assets/gm-franchise-builder-logo-splash.png" alt="Gridlock AFA" data-brand-alt>
       </div>
       <div class="skip-hint">Click to skip</div>
     </section>
 
     <section id="screen-menu" class="screen">
       <div class="menu-card">
-        <img class="menu-logo" src="assets/gm-franchise-builder-logo.jpg" alt="GM Franchise Builder">
+        <img class="menu-logo" src="assets/gm-franchise-builder-logo.jpg" alt="Gridlock AFA" data-brand-alt>
         <p class="eyebrow">Working title · v0.1.45</p>
-        <h1>GM Franchise Builder</h1>
+        <h1 data-brand>Gridlock AFA</h1>
         <p class="sub">The NFL is gone. The Alliance Football Association is yours to build — 32 cities, one founding draft, total roster control.</p>
         <nav class="menu-grid" aria-label="Main menu">
           <button class="menu-tile menu-tile-primary" id="btn-play-story" type="button">
@@ -130,7 +130,7 @@
       <header class="topbar" role="banner">
         <div class="brand-lock">
           <img src="assets/gm-franchise-builder-logo.jpg" alt="">
-          <div class="titles"><strong id="coach-screen-title">GM Franchise Builder</strong><span>Alliance Football Association</span></div>
+          <div class="titles"><strong id="coach-screen-title" data-brand>Gridlock AFA</strong><span>Alliance Football Association</span></div>
         </div>
         <span class="phase-chip" aria-current="step">Coach assignment</span>
         <div class="grow"></div>
@@ -171,7 +171,7 @@
       <header class="topbar">
         <div class="brand-lock">
           <img src="assets/gm-franchise-builder-logo.jpg" alt="">
-          <div class="titles"><strong>GM Franchise Builder</strong><span>AFA Founding Draft</span></div>
+          <div class="titles"><strong data-brand>Gridlock AFA</strong><span>AFA Founding Draft</span></div>
         </div>
         <span class="phase-chip">Alliance Football Association</span>
         <div class="grow"></div>
@@ -286,7 +286,7 @@
       <header class="topbar">
         <div class="brand-lock">
           <img src="assets/gm-franchise-builder-logo.jpg" alt="">
-          <div class="titles"><strong>GM Franchise Builder</strong><span>Season hub</span></div>
+          <div class="titles"><strong data-brand>Gridlock AFA</strong><span>Season hub</span></div>
         </div>
         <span class="phase-chip" id="hub-week-chip">Week 1</span>
         <div class="grow"></div>
@@ -328,6 +328,7 @@
   <div id="scout-card" class="scout-card" hidden></div>
   <div id="toast" class="toast"></div>
   <aside id="real-news-ticker" class="real-news-ticker" hidden></aside>
+  <script src="js/brand.js?v=055"></script>
   <script src="js/players-nfl.js?v=055"></script>
   <script src="js/prospects-college.js?v=055"></script>
   <script src="js/data.js?v=055"></script>

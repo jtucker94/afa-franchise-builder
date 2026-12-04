@@ -3843,8 +3843,15 @@
     g.stadium = result.stadium;
     g.totals = result.totals;
     g.overtime = !!(result.totals && result.totals.overtime) || (result.plays || []).some((p) => p.period > 4 || p.quarter > 4);
-    if (isUserGame) state.lastWatchedGame = g;
     try { g.playLog = buildPlayLog(result, g); } catch (e) { g.playLog = null; }
+    // Full play lists run ~2 MB a game. Keep one in memory (your latest game) so a
+    // phone does not hold hundreds of MB after a few simulated weeks.
+    if (isUserGame) {
+      if (state.lastWatchedGame && state.lastWatchedGame !== g) { state.lastWatchedGame.pbp = null; }
+      state.lastWatchedGame = g;
+    } else {
+      g.pbp = null;
+    }
 
     g.statRows = window.AFAFranchise ? AFAFranchise.statRows([].concat(
       (result.playerStatLines && result.playerStatLines.home) || [],
@@ -5647,7 +5654,8 @@
       // College players have no EA page yet, and a name lookup could borrow a
       // veteran's number, so rookies always use the labeled curve.
       if (p.boardOvr == null) p.boardOvr = p.ovr;
-      p.ovr = AFARatings.rookieOvr(rankOf(p, i));
+      p.boardRank = rankOf(p, i);
+      p.ovr = AFARatings.rookieOvr(p.boardRank);
       p.ratingBasis = "madden-rookie-estimate";
       p.ovrBase = p.ovr;
     });
@@ -5972,7 +5980,8 @@
         <div class="panel"><div class="panel-h"><strong>Prospect board</strong><span class="help">${cd.board.length} available · click to draft</span></div>
           <div class="panel-b">
             <div class="chips">${["ALL"].concat(POSITIONS).map((p) => `<button class="chip ${pos === p ? "on" : ""}" data-cpos="${p}">${p}</button>`).join("")}</div>
-            ${playerTable("college-board", pool, [["ovr", "OVR"], ["name", "Prospect"], ["pos", "Pos"], ["college", "College"], ["age", "Age"]], (p) => `<tr data-cpick="${p.id}" data-scout="${p.id}" data-player-id="${p.id}" class="${mine ? "" : "dim"}"><td class="${ovrClass(p.ovr)}">${p.ovr}</td><td class="name-col">${p.name}${p.fictional ? " <span class='help'>(Fictional)</span>" : ""} <button type="button" class="btn btn-sm" data-profile="${p.id}" title="Full profile" onclick="event.stopPropagation()">▣</button></td><td><span class="pos-pill pos-${p.pos}">${p.pos}</span></td><td>${p.fictional ? "Fictional" : (p.college || "—")}</td><td>${p.age == null ? "—" : p.age}</td></tr>`)}
+            <p class="help rookie-proj-note">Proj OVR is a <b>projected rookie rating</b> on a Madden-style curve from each prospect's big-board rank (top-5 pick ≈ 75–78, end of round 1 ≈ 70, day 3 ≈ 55–64). It is not an EA Madden number; EA has not rated these players yet.</p>
+            ${playerTable("college-board", pool.map((p) => Object.assign({}, p, { projRd: p.boardRank ? (p.boardRank <= 224 ? Math.ceil(p.boardRank / 32) : 8) : 9 })), [["ovr", "Proj OVR"], ["projRd", "Proj Rd"], ["name", "Prospect"], ["pos", "Pos"], ["college", "College"], ["age", "Age"]], (p) => `<tr data-cpick="${p.id}" data-scout="${p.id}" data-player-id="${p.id}" class="${mine ? "" : "dim"}"><td class="${ovrClass(p.ovr)}">${p.ovr}</td><td>${p.projRd <= 7 ? "R" + p.projRd : "UDFA"}</td><td class="name-col">${p.name}${p.fictional ? " <span class='help'>(Fictional)</span>" : ""} <button type="button" class="btn btn-sm" data-profile="${p.id}" title="Full profile" onclick="event.stopPropagation()">▣</button></td><td><span class="pos-pill pos-${p.pos}">${p.pos}</span></td><td>${p.fictional ? "Fictional" : (p.college || "—")}</td><td>${p.age == null ? "—" : p.age}</td></tr>`)}
           </div></div>
         <div class="panel"><div class="panel-h"><strong>Pick feed</strong></div><div class="panel-b">${feed}</div></div>
       </div>
