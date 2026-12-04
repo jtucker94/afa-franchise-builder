@@ -14,7 +14,7 @@
     const swUrl = new URL("sw.js", window.location.href).href;
     navigator.serviceWorker.register(swUrl, { scope: "./" }).then((reg) => {
       window.__AFA_SW = reg;
-      reg.update().catch(() => {});
+      if (reg && reg.update) reg.update().catch(() => {});
     }).catch((err) => {
       console.warn("[AFA PWA] SW register failed", err);
     });
