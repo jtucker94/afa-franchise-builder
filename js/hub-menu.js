@@ -7,12 +7,27 @@
  */
 (function (W) {
   "use strict";
+  // Only Roster drops down (Jordan's spec). Add sub-buttons here: [tab, label].
   var MENUS = {
-    team: [["culture", "Team Overview"], ["stadium", "Stadium"], ["dynasty", "Dynasty"]],
-    schedule: [["slate", "Schedule"], ["gameday", "Game Day"]],
-    league: [["standings", "Standings"], ["players", "Players"], ["signings", "Free Agency"], ["college", "College Scouting"]],
     roster: [["roster", "Roster"], ["lineup", "Depth Chart"], ["trades", "Trade"]]
   };
+  // Pages reached from a top tab's page through its section buttons (no dropdown).
+  var SECTIONS = {
+    team: { top: "culture", items: [["culture", "Overview"], ["stadium", "Stadium"], ["dynasty", "Dynasty"]] },
+    schedule: { top: "slate", items: [["slate", "Schedule"], ["sim", "Play Week"], ["gameday", "Game Day"]] },
+    league: { top: "standings", items: [["standings", "Standings"], ["players", "Players"], ["signings", "Free Agency"], ["college", "College Scouting"]] }
+  };
+  function sectionOf(tab) {
+    for (var k in SECTIONS) if (SECTIONS[k].items.some(function (it) { return it[0] === tab; })) return k;
+    return null;
+  }
+  function sectionBar(tab) {
+    var key = sectionOf(tab);
+    if (!key) return "";
+    return '<nav class="sec-links" aria-label="Section">' + SECTIONS[key].items.map(function (it) {
+      return '<button type="button" class="hm-sub' + (it[0] === tab ? " on" : "") + '" data-go="' + it[0] + '">' + it[1] + "</button>";
+    }).join("") + "</nav>";
+  }
   var panel = null, openKey = null, anchor = null, closeTimer = null, openTimer = null, lastPointer = "mouse";
 
   function nav() { return document.getElementById("hub-nav"); }
@@ -75,11 +90,23 @@
   function scheduleClose() { clearTimeout(openTimer); clearTimeout(closeTimer); closeTimer = setTimeout(close, 450); }
 
   function sync(tab) {
-    document.querySelectorAll("#hub-nav [data-menu]").forEach(function (b) {
+    var sec = sectionOf(tab);
+    document.querySelectorAll("#hub-nav .hm-top").forEach(function (b) {
       var key = b.getAttribute("data-menu");
-      var inMenu = (MENUS[key] || []).some(function (it) { return it[0] === tab; });
-      b.classList.toggle("on", inMenu || b.getAttribute("data-tab") === tab);
+      var inMenu = key && (MENUS[key] || []).some(function (it) { return it[0] === tab; });
+      var inSec = sec && b.getAttribute("data-section") === sec;
+      b.classList.toggle("on", !!(inMenu || inSec || b.getAttribute("data-tab") === tab));
     });
+    ensureSections(tab);
+  }
+  function ensureSections(tab) {
+    var body = document.getElementById("hub-body");
+    if (body && !body.querySelector(":scope > .sec-links")) {
+      var html = sectionBar(tab);
+      if (html) {
+        body.insertAdjacentHTML("afterbegin", html);
+      }
+    }
     if (panel && !panel.hidden) {
       panel.querySelectorAll("[data-go]").forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-go") === tab); });
     }
@@ -89,6 +116,19 @@
     var n = nav();
     if (!n || n.__hmBound) return;
     n.__hmBound = true;
+    var hb = document.getElementById("hub-body");
+    if (hb) hb.addEventListener("click", function (e) {
+      var b = e.target.closest(".sec-links [data-go]");
+      if (!b) return;
+      var t = tabButton(b.getAttribute("data-go"));
+      if (t) t.click();
+    });
+    if (hb && W.MutationObserver) {
+      new MutationObserver(function () {
+        var tab = W.FB && W.FB.getUi ? W.FB.getUi().hubTab : null;
+        if (tab) ensureSections(tab);
+      }).observe(hb, { childList: true });
+    }
     n.addEventListener("pointerdown", function (e) { lastPointer = e.pointerType || "mouse"; }, true);
     n.addEventListener("pointerover", function (e) {
       if (e.pointerType !== "mouse") return;
@@ -130,6 +170,6 @@
     W.addEventListener("resize", place);
   }
 
-  W.AFAHubMenu = { MENUS: MENUS, open: open, close: close, sync: sync, bind: bind, isOpen: function () { return !!(panel && !panel.hidden); } };
+  W.AFAHubMenu = { MENUS: MENUS, SECTIONS: SECTIONS, open: open, close: close, sync: sync, bind: bind, isOpen: function () { return !!(panel && !panel.hidden); } };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bind); else bind();
 })(window);

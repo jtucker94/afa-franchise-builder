@@ -131,3 +131,8 @@
 /* Page cleanup (v0.1.45): the feed's internal freshness line stays in the DOM for
    tests/screen readers but is not shown as on-screen text. */
 .real-news-ticker .rnt-fresh { display: none !important; }
+
+/* Section buttons at the top of Team / Schedule / League pages (no dropdowns there). */
+#hub-body > .sec-links { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+#hub-body > .sec-links .hm-sub { display: inline-flex; align-items: center; min-height: 40px; padding: 6px 12px; border-radius: 9px; border: 1px solid rgba(255,255,255,.22); background: rgba(20,30,44,.72); color: #f4f1e8; font: 700 13px/1.2 var(--display, system-ui), system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; box-shadow: inset 0 -2px 0 rgba(0,0,0,.25); }
+#hub-body > .sec-links .hm-sub.on { background: rgba(240,193,74,.9); color: #1a1406; border-color: #f0c14a; }
