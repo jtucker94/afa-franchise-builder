@@ -3912,6 +3912,8 @@
     [g.home, g.away].forEach((tid) => {
       const won = (tid === g.home ? g.hs > g.as : g.as > g.hs);
       rosterOf(tid).forEach((p, index) => {
+        // About one week in four a player's rating is reviewed (seeded, reproducible).
+        if (hashStr(p.id + ":" + state.seasonYear + ":" + state.week) % 4 !== 0) return;
         AFAFranchise.applyWeekly(p, {
           snaps: index < 22 ? 48 : 6,
           grade: Math.max(40, Math.min(99, (Number(p.ovr) || 70) + (won ? 6 : -4))),
@@ -4008,6 +4010,14 @@
           p.ovr = Math.max(40, Math.min(99, p.ovr + swing.delta));
           if (!p.progression) p.progression = [];
           p.progression.push({ week: "offseason", before: before, after: p.ovr, delta: swing.delta, reason: swing.reason, simulated: true });
+        }
+        // Keep within a few points of the Madden baseline (research 8E): past ±3, pull
+        // back half the gap; never more than ±5.
+        if (p.maddenAnchor != null && typeof p.ovr === "number") {
+          let gap = p.ovr - p.maddenAnchor;
+          if (Math.abs(gap) > 3) gap = Math.round(gap / 2);
+          gap = Math.max(-5, Math.min(5, gap));
+          p.ovr = Math.max(40, Math.min(99, p.maddenAnchor + gap));
         }
         // The post-offseason overall is next season's anchor (Madden-style yearly update).
         if (typeof p.ovr === "number") p.ovrBase = p.ovr;

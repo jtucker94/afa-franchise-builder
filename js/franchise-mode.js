@@ -71,10 +71,25 @@
     });
   }
 
+  // Per-offseason OVR trend by position group, from the Madden rating-history research
+  // (workspace research doc, section 8A): growth through `grow`, flat prime, decline from `onset`.
+  var AGE_TRENDS = {
+    RB: { grow: 24, up: 3, onset: 27, down: -3 },
+    WR: { grow: 25, up: 3, onset: 29, down: -2 },
+    TE: { grow: 25, up: 3, onset: 30, down: -2 },
+    QB: { grow: 27, up: 2, onset: 31, down: -1 },
+    OT: { grow: 27, up: 2, onset: 30, down: -2 }, OG: { grow: 27, up: 2, onset: 30, down: -2 }, C: { grow: 27, up: 2, onset: 30, down: -2 },
+    DE: { grow: 25, up: 3, onset: 29, down: -2 }, DT: { grow: 25, up: 3, onset: 29, down: -2 },
+    LB: { grow: 25, up: 3, onset: 28, down: -2 },
+    CB: { grow: 25, up: 3, onset: 28, down: -3 }, S: { grow: 25, up: 3, onset: 28, down: -2 },
+    K: { grow: 28, up: 1, onset: 33, down: -1 }, P: { grow: 28, up: 1, onset: 33, down: -1 }
+  };
   function ageCurve(age, pos) {
     age = Number(age) || 26;
-    var peak = pos === "RB" ? 25 : (pos === "QB" ? 29 : 27);
-    return Math.max(-2, Math.min(2, Math.round((peak - age) / 4)));
+    var t = AGE_TRENDS[pos] || AGE_TRENDS.LB;
+    if (age <= t.grow) return age <= t.grow - 2 ? t.up : Math.max(1, t.up - 1);
+    if (age < t.onset) return 0;
+    return t.down;
   }
 
   function weeklyChange(player, performance) {
@@ -84,8 +99,10 @@
     var grade = Number(performance.grade);
     if (!isFinite(grade)) grade = 0;
     var play = snaps >= 20 ? (grade >= 70 ? 1 : (grade < 45 ? -1 : 0)) : 0;
-    var delta = ageCurve(player.age, player.pos) === 0 ? play : (play + (ageCurve(player.age, player.pos) > 0 && snaps >= 10 ? 1 : 0) + (ageCurve(player.age, player.pos) < 0 && snaps < 15 ? -1 : 0));
-    delta = Math.max(-2, Math.min(2, delta));
+    // In-season moves are performance-only and small (Madden weekly roster updates).
+    // A past-prime player who barely plays can slip a point.
+    if (!play && ageCurve(player.age, player.pos) < 0 && snaps < 15) play = -1;
+    var delta = Math.max(-1, Math.min(1, play));
     return {
       delta: delta,
       week: performance.week || null,
