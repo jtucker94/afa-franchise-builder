@@ -4143,6 +4143,7 @@
   }
 
   function renderHub() {
+    if (window._gdReplay) { try { window._gdReplay.destroy(); } catch (e) {} window._gdReplay = null; }
     // Old saves may already be on hub while the founding draft era is still open
     if (draftInProgress()) {
       toast("Draft still open.");
@@ -5453,6 +5454,11 @@
       }
       const canvas = $("gameday-replay");
       const g = state.lastWatchedGame;
+      // One replay loop at a time. Each re-render used to start another
+      // requestAnimationFrame loop on the same canvas without stopping the old one,
+      // so pressing a view or play button stacked loops drawing different times:
+      // the erratic, jumpy motion.
+      if (window._gdReplay) { try { window._gdReplay.destroy(); } catch (e) {} window._gdReplay = null; }
       if (canvas && g && g.timeline && ui.replayView !== "off" && AFAGameDay.replay) {
         try {
           const player = AFAGameDay.replay.createReplay(canvas, g.timeline, { view: ui.replayView });

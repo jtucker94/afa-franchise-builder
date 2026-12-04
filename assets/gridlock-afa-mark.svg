@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="t">
+  <title id="t">Gridlock AFA</title>
+  <defs>
+    <linearGradient id="chrome" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset=".22" stop-color="#c9ced6"/>
+      <stop offset=".48" stop-color="#7d848f"/>
+      <stop offset=".52" stop-color="#e9ecf0"/>
+      <stop offset=".8" stop-color="#9aa1ab"/>
+      <stop offset="1" stop-color="#5b616b"/>
+    </linearGradient>
+    <linearGradient id="orange" gradientUnits="userSpaceOnUse" x1="123" y1="123" x2="383" y2="389">
+      <stop offset="0" stop-color="#ff9a2e"/>
+      <stop offset="1" stop-color="#fb4f14"/>
+    </linearGradient>
+    <linearGradient id="red" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#e8202a"/>
+      <stop offset="1" stop-color="#a50f17"/>
+    </linearGradient>
+  </defs>
+  <!-- chrome-rimmed black octagon badge -->
+  <path d="M152 16H360L496 152V360L360 496H152L16 360V152Z" fill="url(#chrome)"/>
+  <path d="M160 36H352L476 160V352L352 476H160L36 352V160Z" fill="#0a0a0c"/>
+  <!-- the grid: four white yard lanes -->
+  <g stroke="#ffffff" stroke-opacity=".14" stroke-width="6">
+    <path d="M136 72V440M216 56V456M296 56V456M376 72V440"/>
+  </g>
+  <!-- interlocking G: an orange squared G locked by a red bar -->
+  <!-- red lock bar runs through the G's crossbar, under its right stroke -->
+  <path d="M236 262H422" stroke="#d71920" stroke-width="54"/>
+  <path d="M368 150H150V362H356V262" fill="none" stroke="url(#orange)" stroke-width="54" stroke-linejoin="miter" stroke-linecap="butt"/>
+  <path d="M368 123V206" stroke="#fb6a10" stroke-width="54"/>
+  <!-- chrome lock pins where the lanes cross -->
+  <rect x="396" y="236" width="52" height="52" fill="url(#chrome)"/>
+  <rect x="409" y="249" width="26" height="26" fill="#0a0a0c"/>
+  <path d="M128 128H172V172H128Z" fill="#ffffff"/>
+</svg>
