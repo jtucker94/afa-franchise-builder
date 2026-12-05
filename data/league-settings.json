@@ -1,5 +1,5 @@
 {
-  "fetchedAt": "2026-12-04T10:48:09.892Z",
+  "fetchedAt": "2026-12-05T10:45:31.797Z",
   "source": "https://api.sleeper.app/v1",
   "state": {
     "season": "2026",
@@ -239,10 +239,10 @@
         "nfl_9509",
         "nfl_13345",
         "nfl_8137",
-        "nfl_12540",
-        "nfl_10236",
-        "nfl_12533",
         "nfl_13279",
+        "nfl_10236",
+        "nfl_5850",
+        "nfl_13264",
         "nfl_6650",
         "nfl_10892",
         "nfl_10940",
@@ -408,7 +408,7 @@
         "DEN",
         "nfl_13363",
         "nfl_12578",
-        "nfl_0",
+        "nfl_13371",
         "nfl_11727"
       ],
       "note": "settings.type is stored as Sleeper returned it. This file does not translate that integer into redraft or dynasty."
