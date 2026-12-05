@@ -9,7 +9,7 @@
     { id: "kick", label: "Kicking", test: (s) => s.fga || s.xpa, cols: [["g","G"],["fgm","FGM"],["fga","FGA"],["fgpct","FG%"],["fglng","LNG"],["xpm","XPM"],["xpa","XPA"]] },
     { id: "punt", label: "Punting", test: (s) => s.punts, cols: [["g","G"],["punts","PUNTS"],["puntyds","YDS"],["pavg","AVG"],["puntlng","LNG"],["pin20","IN20"]] },
     { id: "ret", label: "Returns", test: (s) => s.kr || s.pr, cols: [["g","G"],["kr","KR"],["kryds","KR YDS"],["krtd","KR TD"],["pr","PR"],["pryds","PR YDS"],["prtd","PR TD"]] },
-    { id: "snaps", label: "Snaps (PFR, 2012+)", test: (s) => s.snp, cols: [["gp_snaps","GP"],["off","OFF"],["def","DEF"],["st","ST"]] }
+    { id: "snaps", label: "Snaps", test: (s) => s.snp, cols: [["gp_snaps","GP"],["off","OFF"],["def","DEF"],["st","ST"]] }
   ];
   const ORDER = { QB:["pass","rush"], RB:["rush","rec","ret"], WR:["rec","rush","ret"], TE:["rec"], K:["kick"], P:["punt"] };
   function derive(s) {
@@ -38,9 +38,7 @@
     const fmt = (v) => (v == null || v === "" ? 0 : v);
     const tr = (s, lab, team, cls) => {
       const d = derive(s);
-      const ck = s.corr ? Object.keys(s.corr).filter((k) => ["solo","ast","ff"].indexOf(k) < 0) : [];
-      const flag = ck.length ? ` <span class="afc-corr" title="Corrected to ESPN official: ${ck.map((k)=>k+' was '+s.corr[k]).join(', ')}">✓</span>` : (s.src === "ESPN" ? ' <span class="afc-corr" title="Season from ESPN (missing in nflverse)">E</span>' : "");
-      return `<tr class="${cls||""}"><td>${lab}${flag}</td><td>${team || ""}</td>${g.cols.map(([k]) => `<td>${fmt(d[k])}</td>`).join("")}</tr>`;
+      return `<tr class="${cls||""}"><td>${lab}</td><td>${team || ""}</td>${g.cols.map(([k]) => `<td>${fmt(d[k])}</td>`).join("")}</tr>`;
     };
     let tot = gid === "snaps" ? careerSnaps(c) : c.career;
     return `<div class="afc-group"><div class="afc-glabel">${g.label}</div><div class="afc-scroll"><table class="afc-table"><thead><tr><th>Season</th><th>Team</th>${g.cols.map(([,l]) => `<th>${l}</th>`).join("")}</tr></thead><tbody>${rows.map((s) => tr(s, s.season, s.team)).join("")}${tot ? tr(tot, "Career", (c.career && c.career.seasons ? c.career.seasons + " yrs" : ""), "afc-total") : ""}</tbody></table></div></div>`;
@@ -48,11 +46,11 @@
   function statsHtml(playerId) {
     const c = (W.AFACareers || {})[playerId];
     if (!c) return `<div class="afc-empty">${NR}</div>`;
-    if (c.status === "unmatched") return `<div class="afc-empty">NFL stats ${NR} (player id could not be matched to NFL stat sources)</div>`;
+    if (c.status === "unmatched") return `<div class="afc-empty">NFL stats ${NR}</div>`;
     if (c.status === "no_stats") return `<div class="afc-empty">No NFL regular-season stats</div>`;
     const gs = groupsFor(c);
-    const note = c.status === "snaps_only" ? `<div class="afc-note">Played (PFR snap counts) — no recorded counting stats.</div>` : "";
-    return `<div class="afc-wrap">${note}${gs.map((g) => tableHtml(c, g)).join("")}<div class="afc-src">Regular season only. Source: nflverse player_stats (1999–2026 to date) + PFR snap counts; verified against ESPN; ✓ = corrected to ESPN official value. Tackles = ESPN official.</div></div>`;
+    const note = c.status === "snaps_only" ? `<div class="afc-note">No recorded counting stats.</div>` : "";
+    return `<div class="afc-wrap">${note}${gs.map((g) => tableHtml(c, g)).join("")}</div>`;
   }
   W.AFACareersUI = { statsHtml, groupsFor, derive, GROUPS };
 })(window);

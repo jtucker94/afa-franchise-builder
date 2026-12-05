@@ -15,7 +15,7 @@
   var hiddenPref = false;
   var headlines = [];
   var status = "";
-  var freshnessText = "Headline time is not loaded yet. A missing live check is not a five-minute update.";
+  var freshnessText = "";
   var timer = null;
   var rendering = false;
   var renders = 0;
@@ -51,7 +51,7 @@
     var wrap = el("span", "rnt-marks");
     (teams || []).slice(0, 2).forEach(function (team) {
       var slot = el("span", "rnt-mark");
-      slot.title = team.label + " · " + team.source + " · " + (team.role === "current" ? "current team" : "named in the headline, not a current-team assignment");
+      slot.title = team.label + (team.role === "current" ? "" : " · named in the headline");
       if (team.url) {
         var img = document.createElement("img");
         img.className = "rnt-logo";
@@ -90,7 +90,7 @@
       if (bar) {
         bar.hidden = false;
         bar.textContent = "";
-        bar.appendChild(el("p", "rnt-empty", "Ticker stopped: too many redraws. No headlines were invented."));
+        bar.appendChild(el("p", "rnt-empty", "Headlines paused."));
       }
       return;
     }
@@ -177,7 +177,7 @@
   }
 
   function setFreshness(text) {
-    var next = text || "Headline time is not loaded yet. A missing live check is not a five-minute update.";
+    var next = text || "";
     if (next === freshnessText) return;
     freshnessText = next;
     render();
@@ -200,9 +200,6 @@
       var note = items.length ? "" : "The saved headline cache is empty. No sample stories are shown.";
       if (data && data.fetchedAt && items.length) note = "";
       setHeadlines(items, note);
-      if (root.AFANews && root.AFANews.freshness) {
-        setFreshness(root.AFANews.freshness({ snapshotAt: data && data.fetchedAt, lastSuccessAt: null, lastError: null }).banner);
-      }
       if (data && data.errors && data.errors.length && !items.length) {
         status = "Headline feeds failed (" + data.errors.map(function (e) { return e.league || e.error || "error"; }).join(", ") + "). No sample stories are shown.";
         render();

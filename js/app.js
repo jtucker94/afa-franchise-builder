@@ -575,7 +575,7 @@
         ${cultureFitLine(player)}
         ${playerDraftLine(player) ? `<p class="help">${playerDraftLine(player)}</p>` : ""}
         ${window.AFA && AFA.sleeperHtml ? AFA.sleeperHtml(player) : ""}
-        <p class="help">${madden ? "Rating source: EA Sports Madden NFL 27 (" + (madden.iteration || "ratings") + ", " + (madden.retrievedAt || "") + ")." : (player.ratingBasis === "madden-rookie-estimate" ? "Projected rookie rating on a Madden-style draft curve. Not an EA number." : "Not on EA's Madden 27 list; overall is a Madden-scale estimate.")}</p>
+        <p class="help">${madden ? "Madden NFL 27" + (madden.iteration ? " · " + madden.iteration : "") + "." : (player.ratingBasis === "madden-rookie-estimate" ? "Projected rookie rating on a Madden-style draft curve. Not an EA number." : "Not on EA's Madden 27 list. The overall is a Madden-scale estimate.")}</p>
         ${window.AFACareersUI ? `<div class="scout-section-label">NFL career</div>${AFACareersUI.statsHtml(player.id)}` : ""}
 
       </div>`;
@@ -808,15 +808,9 @@
     save();
     showScreen("mode");
     $("franchise-picker").style.display = "none";
-    const note = $("real-status-source");
     fetch("data/nfl-availability.json").then((r) => r.ok ? r.json() : null).then((data) => {
       if (data) window.AFA_NFL_AVAIL = data;
-      if (!note) return;
-      const when = data && data.fetchedAt ? data.fetchedAt : "not loaded";
-      note.textContent = "Snapshot " + when + ". Out, IR, PUP, and suspension marks can make a player unavailable. Questionable, doubtful, blank, and rumors do not. Base GMFB ratings stay. Existing saves are not changed from this checkbox.";
-    }).catch(() => {
-      if (note) note.textContent = "Availability snapshot failed to load. Leaving the box checked will not invent statuses.";
-    });
+    }).catch(() => {});
   }
 
   function esc(v) { return String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
@@ -910,7 +904,7 @@
           ${LG.ogffl ? impBtn("ogffl", "Import OGFFL", esc(LG.ogffl.teamName) + " · " + importSource("ogffl").ids.length + " players") : ""}
           ${LG.dd ? impBtn("dd", "Import Dynasty Domination", esc(LG.dd.teamName) + " · " + importSource("dd").ids.length + " players") : ""}
         </div>
-        <p class="help">${imp && LG[imp] ? (() => { const S = importSource(imp); return `Your ${esc(S.league)} roster becomes your club's core: your first ${S.ids.length} founding-draft picks lock them in (keeper rounds). No player can land on two teams. ${esc(S.asOf)}${S.skipped.length ? " · skipped: " + S.skipped.map((x) => esc(x.name)).join(", ") : ""}.`; })() : "Pick an import to play with your fantasy roster, or keep the standard draft."}</p>
+        <p class="help">${imp && LG[imp] ? (() => { const S = importSource(imp); const skipped = S.skipped.length ? " Skipped: " + S.skipped.map((x) => esc(x.name)).join(", ") + "." : ""; return `Your ${esc(S.league)} roster becomes your club's core: your first ${S.ids.length} founding-draft picks lock them in (keeper rounds). No player can land on two teams.${skipped}`; })() : "Pick an import to play with your fantasy roster, or keep the standard draft."}</p>
         ${imp && LG[imp] ? `<div class="import-row import-after" role="radiogroup" aria-label="After your imported players">
           <button type="button" class="import-opt${ui.importAfter === "manual" ? " on" : ""}" data-import-after="manual"><b>Draft the rest myself</b><span>Your keepers lock in, then you make your remaining picks</span></button>
           <button type="button" class="import-opt${ui.importAfter !== "manual" ? " on" : ""}" data-import-after="sim"><b>Simulate my remaining picks</b><span>Your keepers lock in, then the CPU fills your roster</span></button>
@@ -4196,7 +4190,7 @@
       body.innerHTML = '<div id="players-tab" style="height:75vh"></div>';
       if (window.AFAPlayersTab) {
         try { AFAPlayersTab.mount("players-tab", state); } catch (e) { console.warn("players tab", e); }
-      } else body.innerHTML = '<p class="help">Players module not loaded.</p>';
+      } else body.innerHTML = '<p class="help">Players aren\'t available right now.</p>';
     }
     else if (ui.hubTab === "lineup") body.innerHTML = renderHubLineupHTML(vt);
     else if (ui.hubTab === "trades") body.innerHTML = renderTradesHTML();
@@ -4364,11 +4358,11 @@
 
   function renderCultureHTML(team) {
     const C = window.AFACultures;
-    if (!C) return `<p class="help">Culture data is not loaded.</p>`;
+    if (!C) return `<p class="help">Team culture isn't available right now.</p>`;
     const club = C.culture(team.id);
     const league = C.LEAGUE;
     const drift = state.cultureDrift && state.cultureDrift[team.id];
-    if (!club) return `<p class="help">No culture is stored for this club.</p>`;
+    if (!club) return `<p class="help">This club doesn't have a culture profile.</p>`;
     const rivals = club.rivals.map((id) => displayName(teamById(id))).join(", ");
     return `<article class="culture-page" style="--club:${team.primary};--club2:${team.secondary}">
       <header class="culture-hero">
@@ -4415,24 +4409,13 @@
       </div></section>`;
   }
 
-  function franchiseToolsHTML(team) {
-    const F = window.AFAFranchise;
-    if (!F) return "";
-    const fit = F.schemeFit(state.scheme && state.scheme[team.id], state.scheme && state.scheme[team.id] || "outside zone");
-    const trait = F.traitNudge("leader");
-    const camp = F.campWinner({ id: "starter", name: "Starter", ovr: 80, camp: 1 }, { id: "challenger", name: "Challenger", ovr: 78, camp: 4 });
-    const claims = F.waiverOrder(TEAMS.map((t) => ({ id: t.id, wins: (records()[t.id] && records()[t.id].w) || 0 })));
-    const workout = F.combineShift({ forty: 88, jump: 76 });
-    const rivalry = F.rivalryBump(state.rivalries || {}, team.id, TEAMS.find((t) => t.id !== team.id).id, false);
-    return `<h3>Locker room</h3><p class="help">Leader trait ${trait.chemistry > 0 ? "helps" : "hurts"} chemistry. Scheme fit: ${fit.fit}. Simulated, not a real personality test.</p>
-      <h3>Camp and waivers</h3><p class="help">Position battle winner: ${camp.name}. Waiver priority starts with ${displayName(teamById(claims[0].id))}. Practice-squad and 53-man cuts use this order.</p>
-      <h3>Combine, awards, achievements</h3><p class="help">${workout.note} Stock shift ${workout.shift}. Rivalry with the next club is ${rivalry.intensity}.</p>
-      <div class="btn-row">
+  function franchiseToolsHTML() {
+    if (!window.AFAFranchise) return "";
+    return `<div class="btn-row">
         <button type="button" class="btn" id="btn-recap">Save recap card</button>
         <button type="button" class="btn" id="btn-export-league">Export league file</button>
         <button type="button" class="btn" id="btn-hot-seat">Pass the hot seat</button>
       </div>
-      <p class="help">Export is a save file friends can import on this static site. Live online multiplayer would need a server, accounts, and a shared database. This build does not add those.</p>
       <canvas id="recap-card" width="640" height="360" hidden></canvas>`;
   }
 
@@ -4534,7 +4517,7 @@
   function renderStadiumHTML(team) {
     ensureStadiums();
     if (!window.AFAStadiums || !window.AFAStadiumUI) {
-      return `<p class="help">Stadium module not loaded.</p>`;
+      return `<p class="help">Stadium isn't available right now.</p>`;
     }
     const st = state.stadiums[team.id];
     const r = records()[team.id] || { w: 0, l: 0, t: 0 };
@@ -4563,7 +4546,7 @@
     ensureDynasty();
     ensureCoachPool();
     if (!window.AFADynasty || !AFADynasty.ui) {
-      return `<p class="help">Dynasty module not loaded.</p>`;
+      return `<p class="help">Dynasty isn't available right now.</p>`;
     }
     const fr = state.dynasty.teams[team.id];
     if (state.coachAssign[team.id]) syncCoachToDynasty(team.id, state.coachAssign[team.id]);
@@ -4686,7 +4669,7 @@
   }
 
   function renderGameDayHTML(team) {
-    if (!window.AFAGameDay) return `<p class="help">GameDay module not loaded.</p>`;
+    if (!window.AFAGameDay) return `<p class="help">Game day isn't available right now.</p>`;
     const settings = AFAGameDay.getSettings ? AFAGameDay.getSettings() : { replayView: ui.replayView || "aerial" };
     ui.replayView = settings.replayView || ui.replayView || "aerial";
     const g = state.lastWatchedGame;
@@ -5779,8 +5762,8 @@
     const lastReal = realYears.length ? realYears[realYears.length - 1] : null;
     let help = "7 rounds · reverse standings. Traded picks follow their owners.";
     if (!state.collegeDraft && policy === "real") help = "7 rounds · reverse standings · real " + year + " prospects (" + available.length + " still available). Traded picks follow their owners.";
-    else if (!state.collegeDraft && policy === "generated") help = "No real " + year + " class is on file. Entering uses labeled fictional prospects only — no biography and no stats.";
-    else if (!state.collegeDraft) help = "No compiled class for " + year + (lastReal ? " (last real class on file: " + lastReal + ")" : "") + ". Nothing is invented for this season.";
+    else if (!state.collegeDraft && policy === "generated") help = "Fictional class. These prospects are not real players, and they have no biography or college stats.";
+    else if (!state.collegeDraft) help = "No " + year + " draft class yet." + (lastReal ? " Classes are ready through " + lastReal + "." : "");
     return `<div class="panel college-cta" style="margin:12px 0">
       <div class="panel-b" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
         <div style="flex:1;min-width:220px"><div class="eyebrow">Offseason</div>
@@ -5796,7 +5779,7 @@
     if (policy === "unavailable") {
       const years = AFADraft.realClassYears(collegePool());
       const last = years.length ? years[years.length - 1] : "none";
-      toast("No compiled " + year + " prospect class. Last real class on file: " + last + ". No players were invented.");
+      toast("No " + year + " draft class yet." + (last !== "none" ? " Classes are ready through " + last + "." : ""));
       ui.hubTab = "home";
       renderHub();
       return;

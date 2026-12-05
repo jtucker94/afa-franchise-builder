@@ -78,13 +78,13 @@
       var aria = label === "FA" ? "Free agent, no team logo" : label + ", logo unavailable";
       return '<span class="ws-logo ws-logo-missing" role="img" aria-label="' + esc(aria) + '">' + esc(label) + '</span>';
     }
-    return '<img class="ws-logo" width="36" height="36" alt="' + esc(mark.label + " logo") + '" title="' + esc(mark.label + " · " + mark.source) + '" src="' + esc(mark.url) + '" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement(\'span\'),{className:\'ws-logo ws-logo-missing\',textContent:\'' + esc(mark.abbr) + '\',title:\'Logo failed to load\'}))">';
+    return '<img class="ws-logo" width="36" height="36" alt="' + esc(mark.label + " logo") + '" title="' + esc(mark.label) + '" src="' + esc(mark.url) + '" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement(\'span\'),{className:\'ws-logo ws-logo-missing\',textContent:\'' + esc(mark.abbr) + '\'}))">';
   }
   function storyMarksHtml(text) {
     var Logos = root.AFATeamLogos;
     if (!Logos) return "";
     return Logos.storyTeams(text).map(function (team) {
-      var note = team.label + " · named in the headline, not assigned as the current team · " + team.source;
+      var note = team.label + " · named in the headline";
       return '<img class="ws-logo" width="20" height="20" alt="' + esc(team.label + " logo") + '" title="' + esc(note) + '" src="' + esc(team.url) + '" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement(\'span\'),{className:\'ws-logo ws-logo-missing\',textContent:\'' + esc(team.abbr) + '\'}))">';
     }).join("");
   }
@@ -99,8 +99,8 @@
   }
   function ratingHelp(p) {
     var src = listed(p);
-    if (src) return "Madden NFL 27 overall " + src.ovr + " from the EA ratings page (" + (src.iteration || "Week 8") + "), retrieved " + src.retrievedAt + ". PFF is not on record.";
-    return "No Madden list match. The number is the AFA pool overall, not a Madden or PFF grade.";
+    if (src) return "Madden NFL 27 overall " + src.ovr + (src.iteration ? " · " + src.iteration : "") + ".";
+    return "AFA overall. Not a Madden grade.";
   }
   function withListedRatings(rows) {
     if (!root.AFARatings) return rows;
@@ -183,11 +183,10 @@
     var st = saveState();
     var rs = st && st.realWorldStatus;
     var on = !!(rs && rs.enabled);
-    var form = root.AFARealStatus ? root.AFARealStatus.formAdjustment() : { reason: "No evidence to adjust." };
     var line = on
-      ? "Verified availability is on for this save (" + (rs.scope || "on") + ", source " + (rs.sourceFetchedAt || "time not stored") + "). Base ratings were not rewritten. Holds: " + Object.keys(rs.holds || {}).length + "."
-      : "Verified availability is off for this save. Nothing has been written onto the AFA timeline.";
-    return '<p class="help" id="real-status-line">' + esc(line) + " " + esc(form.reason) + '</p>' +
+      ? "Verified NFL availability is on for this save. Ratings stay the same."
+      : "Verified NFL availability is off for this save.";
+    return '<p class="help" id="real-status-line">' + esc(line) + '</p>' +
       '<button type="button" class="btn" id="btn-apply-real">' + (on ? "Turn off verified availability" : "Apply verified availability to this save") + '</button>';
   }
 
@@ -198,10 +197,9 @@
       if (!window.confirm("Turn off the real-world availability overlay on this save? Base ratings and any AFA injury already stored stay as they are.")) return;
       if (root.AFAWorkspaceHooks && root.AFAWorkspaceHooks.confirmRealStatus) root.AFAWorkspaceHooks.confirmRealStatus(false);
     } else {
-      var when = (root.AFA_NFL_AVAIL && root.AFA_NFL_AVAIL.fetchedAt) || "the loaded snapshot";
-      if (!window.confirm("Apply verified NFL availability from " + when + " to this existing save?\n\nBase GMFB ratings stay the same. Rumors are ignored. Players who already have an AFA injury keep that injury record. Out, IR, PUP, and suspension marks are stored beside the save and keep those players out of the active lineup. This does not replace the season timeline.")) return;
+      if (!window.confirm("Apply verified NFL availability to this existing save?\n\nBase GMFB ratings stay the same. Rumors are ignored. Players who already have an AFA injury keep that injury record. Out, IR, PUP, and suspension marks stay beside the save and keep those players out of the active lineup. This does not replace the season timeline.")) return;
       var result = root.AFAWorkspaceHooks && root.AFAWorkspaceHooks.confirmRealStatus && root.AFAWorkspaceHooks.confirmRealStatus(true);
-      if (!result || !result.applied) window.alert((result && result.reason) || "The snapshot was not applied.");
+      if (!result || !result.applied) window.alert("Verified availability could not be applied.");
     }
     var host = document.querySelector("#directory-root");
     if (host) mountDirectory(host);
@@ -242,37 +240,40 @@
     var host = $("dir-detail");
     if (!host) return;
     var p = byId()[dirState.selected];
-    if (!p) { host.innerHTML = '<p class="help">Select a player. Photos and logos that fail to load are marked unavailable. Nothing is invented.</p>'; return; }
+    if (!p) { host.innerHTML = '<p class="help">Select a player.</p>'; return; }
     var sl = sleeperMap()[p.id] || null;
     var team = D().nflTeam(p, sl, root.AFA_NFL_AVAIL || null);
     var avail = D().availability(p, sl, root.AFA_NFL_AVAIL || null, { stale: !!(dataClock && dataClock.stale) });
     var line = D().seasonLine(root.AFA_STATS_2025, p.id);
     var sheet = D().statSheet(p, line);
-    var shot = D().headshot(p);
     var club = afaClub(p.id);
     host.innerHTML = '<article class="ws-card">' +
       photoHtml(p) +
-      '<div><p class="eyebrow">Real NFL · ' + esc(team.source) + '</p><h2>' + esc(p.name) + '</h2>' +
+      '<div><p class="eyebrow">Real NFL</p><h2>' + esc(p.name) + '</h2>' +
       '<p>' + logoHtml(team.abbr) + ' <strong>' + esc(team.label) + '</strong> · <span class="pos-pill pos-' + esc(p.pos) + '">' + esc(p.pos) + '</span> · ' + ratingLabel(p) + '</p>' +
-      '<p class="help">Status: ' + esc(avail.text) + '. ' + (avail.kind === "unknown" ? "Unknown is not healthy. " : "") + (club ? 'In this save only: AFA ' + esc(club) + '. ' : '') + '</p>' +
-      '<p class="help">Photo: ' + (shot.url ? esc(shot.source) : 'No photo id on file.') + '</p></div></article>' +
-      '<h3>2025 regular-season stats</h3>' +
-      '<p class="help">' + (sheet.season ? 'Season ' + esc(sheet.season) + ' · source file stats-2025.js' : 'No 2025 line for this id.') + ' ' + esc(sheet.note || '') + '</p>' +
+      '<p class="help">Status: ' + esc(avail.text) + '.' + (avail.kind === "unknown" ? " Unknown is not healthy." : "") + (club ? ' In this save: AFA ' + esc(club) + '.' : '') + '</p></div></article>' +
+      '<h3>2025 regular season</h3>' +
+      (sheet.season ? '' : '<p class="help">No 2025 stats for this player.</p>') +
       '<div class="ws-stats">' + (sheet.cells || []).map(function (c) {
         return '<div><span>' + esc(c.label) + '</span><b class="ws-' + c.cell.kind + '">' + esc(c.cell.text) + '</b></div>';
       }).join("") + '</div>' +
-      '<h3>2026 Sleeper snapshot</h3>' + sleeperStatsHtml(sl) +
-      '<p class="help">' + ratingHelp(p) + ' ' + esc((root.AFARealStatus ? root.AFARealStatus.formAdjustment() : { reason: "No evidence to adjust." }).reason) + ' Sleeper ADP is a market signal. Popularity is not skill.</p>';
+      '<h3>2026 stats</h3>' + sleeperStatsHtml(sl) +
+      '<p class="help">' + ratingHelp(p) + ' Sleeper ADP is a market signal, not a grade.</p>';
   }
 
+  var STAT_LABELS = { gp: "GP", gs: "GS", pass_att: "Att", pass_cmp: "Cmp", pass_yd: "Pass yds", pass_td: "Pass TD", pass_int: "INT", rush_att: "Car", rush_yd: "Rush yds", rush_td: "Rush TD", rec_tgt: "Tgt", rec: "Rec", rec_yd: "Rec yds", rec_td: "Rec TD", fum_lost: "Fum lost", fgm: "FGM", fga: "FGA", xpm: "XPM", punts: "Punts", sack: "Sack", idp_tkl_solo: "Solo", idp_tkl_ast: "Ast", idp_tkl_loss: "TFL", idp_sack: "Sacks", idp_qb_hit: "QB hits", idp_pass_def: "PD", idp_int: "INT", idp_ff: "FF", idp_fum_rec: "FR", idp_def_td: "Def TD" };
   function sleeperStatsHtml(sl) {
-    if (!sl) return '<p class="help">Not in the Sleeper snapshot matched to this pool.</p>';
+    if (!sl) return '<p class="help">No 2026 counting stats for this player.</p>';
     var meta = (root.AFA_SLEEPER && root.AFA_SLEEPER.meta) || {};
     var bits = [];
-    if (sl.st) Object.keys(sl.st).forEach(function (k) { bits.push('<div><span>' + esc(k) + '</span><b>' + esc(sl.st[k]) + '</b></div>'); });
-    var adp = (sl.adp == null || sl.adp >= 999) ? 'Unranked' : sl.adp;
-    return '<p class="help">Sleeper ' + esc(meta.season || "") + ' ' + esc(meta.seasonType || "") + ' week ' + esc(meta.week == null ? "Not on record" : meta.week) + ' · fetched ' + esc(String(meta.fetchedAt || "").slice(0, 10)) + ' · ADP ' + esc(adp) + ' (' + esc(sl.adpKind || "n/a") + ')</p>' +
-      (bits.length ? '<div class="ws-stats">' + bits.join("") + '</div>' : '<p class="help">No counting stats in the snapshot for this player. That is missing, not zero.</p>');
+    if (sl.st) Object.keys(STAT_LABELS).forEach(function (k) {
+      if (sl.st[k] == null) return;
+      bits.push('<div><span>' + esc(STAT_LABELS[k]) + '</span><b>' + esc(sl.st[k]) + '</b></div>');
+    });
+    var adp = (sl.adp == null || sl.adp >= 999) ? "Unranked" : sl.adp;
+    var week = meta.week == null ? "" : " · week " + meta.week;
+    return '<p class="help">' + esc((meta.season || "2026") + (meta.seasonType ? " " + meta.seasonType : "") + week) + " · ADP " + esc(adp) + "</p>" +
+      (bits.length ? '<div class="ws-stats">' + bits.join("") + "</div>" : '<p class="help">No counting stats for this player.</p>');
   }
 
   function settings() { return root.AFA_LEAGUE_SETTINGS || null; }
@@ -354,7 +355,7 @@
   function tabOverview() {
     var lg = activeLeague();
     if (!lg) {
-      return '<article class="ws-card"><div><h2>NFL scouting</h2><p>Game ratings are GMFB. Sleeper ADP is a market overlay, capped when the scout card is open, and it is not the grade. PFF numbers in that card are estimates, not a paid PFF feed.</p><p class="help">Pick OGFFL or Dynasty Domination for that league only. They are never mixed.</p></div></article>';
+      return '<article class="ws-card"><div><h2>NFL scouting</h2><p>Game ratings are GMFB. Sleeper ADP is a market signal, capped when the scout card is open, and it is not the grade. PFF numbers in that card are estimates.</p><p class="help">Pick OGFFL or Dynasty Domination for that league only. They are never mixed.</p></div></article>';
     }
     var slice = D().leagueSlice(lg, byId());
     var slots = D().slotCounts(lg.rosterPositions || []);
@@ -365,19 +366,16 @@
     var haveHtml = Object.keys(have).sort().map(function (pos) {
       return '<div><span>' + esc(pos) + ' on roster</span><b>' + have[pos] + '</b></div>';
     }).join("");
-    var fmt = root.AFALeagueScout ? root.AFALeagueScout.formatLabel(lg.settingsType, lg.league || lg.name) : { note: "Format module missing.", settingsType: lg.settingsType };
-    var typeNote = "Sleeper settings.type is " + esc(fmt.settingsType == null ? "not in this file" : fmt.settingsType) + ". " + esc(fmt.note || "") + " Taxi slots: " + esc(lg.taxiSlots == null ? "n/a" : lg.taxiSlots) + ".";
-    var scoreKeys = ["pass_yd", "pass_td", "pass_int", "rush_yd", "rush_td", "rec", "rec_yd", "rec_td", "sack"];
+    var scoreLabels = { pass_yd: "Pass yds", pass_td: "Pass TD", pass_int: "INT", rush_yd: "Rush yds", rush_td: "Rush TD", rec: "Rec", rec_yd: "Rec yds", rec_td: "Rec TD", sack: "Sack" };
+    var scoreKeys = Object.keys(scoreLabels);
     var scoreHtml = scoreKeys.filter(function (k) { return lg.scoring && lg.scoring[k] != null; }).map(function (k) {
-      return '<div><span>' + esc(k) + '</span><b>' + esc(lg.scoring[k]) + '</b></div>';
+      return '<div><span>' + esc(scoreLabels[k]) + '</span><b>' + esc(lg.scoring[k]) + '</b></div>';
     }).join("");
+    var taxi = lg.taxiSlots == null ? "" : '<p>Taxi slots: ' + esc(lg.taxiSlots) + '</p>';
     return '<article class="ws-card"><div><p class="eyebrow">' + esc(lg.league || lg.name) + '</p><h2>' + esc(lg.teamName || "Your club") + '</h2>' +
-      '<p>Roster ' + esc(lg.rosterId) + ' · ' + esc(lg.owner || "") + ' · season ' + esc(lg.season || "") + ' · ' + esc(lg.status || "status not on record") + '</p>' +
-      '<p class="help">Fetched ' + esc(String(lg.fetchedAt || (settings() && settings().fetchedAt) || "").slice(0, 16)) + '. Source api.sleeper.app. ' + typeNote + '</p>' +
-      '<p class="help">Matched players ' + slice.mine.length + '. Ids missing from the GMFB pool: ' + slice.missing.length + '. Skipped non-pool rows: ' + slice.skipped.length + '.</p></div></article>' +
-      '<h3>Scoring settings on file</h3><div class="ws-stats">' + (scoreHtml || '<p class="help">Those scoring keys are not in this snapshot. Missing keys are omitted, not treated as zero.</p>') + '</div>' +
-      '<p class="help">Shown only for this league. They are not added to GMFB game ratings.</p>' +
-      '<h3>Lineup slots from the league settings</h3><div class="ws-stats">' + (slotHtml || '<p class="help">Roster positions were not in the file.</p>') + '</div>' +
+      '<p>' + (lg.season ? esc(lg.season) + " season" : "") + '</p>' + taxi + '</div></article>' +
+      (scoreHtml ? '<h3>Scoring</h3><div class="ws-stats">' + scoreHtml + '</div><p class="help">These points are for this league only. They do not change game ratings.</p>' : '') +
+      '<h3>Lineup slots</h3><div class="ws-stats">' + (slotHtml || '<p class="help">Lineup slots aren\'t listed.</p>') + '</div>' +
       '<h3>Your roster by real position</h3><div class="ws-stats">' + haveHtml + '</div>' +
       lineupAnalysisHtml(lg, slice.mine) +
       '<h3>Your roster</h3>' +
@@ -389,8 +387,7 @@
       }), [["name", "Player"], ["pos", "Pos"], ["ovr", "Rating"], ["teamLabel", "Team"], ["status", "Status"], ["points", "Recorded"]], function (p) {
         return '<tr><td class="name-col"><button type="button" class="btn" data-add="' + esc(p.id) + '">Compare</button> ' + esc(p.name) + '</td><td>' + esc(p.pos) + '</td><td>' + esc(p.ovr) + '</td><td>' + esc(p.teamLabel) + '</td><td>' + esc(p.status) + '</td><td>' + esc(p.pointsLabel) + '</td></tr>';
       }) +
-      faHtml(lg, slice.mine) +
-      '<h3>Advanced projections</h3><p class="help">' + esc((root.AFALeagueScout ? root.AFALeagueScout.projections() : { label: "Unavailable." }).label) + '</p>';
+      faHtml(lg, slice.mine);
   }
 
   function recordedFor(player, lg) {
@@ -419,7 +416,7 @@
     var bag = scoutState.occupiedBy[lg.leagueId] || null;
     var btn = '<p><button type="button" class="btn" id="btn-load-rosters">Load public league rosters</button></p>';
     if (!bag) {
-      return '<h3>Available in this league</h3><p class="help">Not loaded. The snapshot has your roster only, so other clubs\' players are not labeled free agents. ' + esc(scoutState.faNote || "") + '</p>' + btn;
+      return '<h3>Available in this league</h3><p class="help">' + esc(scoutState.faNote || "Load league rosters to see who is unrostered. Your own roster is already here.") + '</p>' + btn;
     }
     var free = root.AFALeagueScout.leagueFreeAgents(players(), bag.ids);
     var report = root.AFALeagueScout.analyzeLineup(lg.rosterPositions || [], mine);
@@ -437,16 +434,16 @@
     if (!ranked.length) ranked = free.players.filter(function (p) { return !!root.AFALeagueScout.groupOf(p.pos); });
     ranked = root.AFASort ? AFASort.sort(ranked, "scout-available", "ovr", "desc") : ranked.sort(function (a, b) { return (b.ovr || 0) - (a.ovr || 0) || String(a.name).localeCompare(String(b.name)); });
     var shown = ranked.slice(0, 40);
-    return '<h3>Available in this league</h3><p class="help">' + esc(free.reason) + ' Loaded ' + esc(bag.at) + ' from api.sleeper.app. ' +
-      (hole ? 'These names can fill a short lineup slot. ' : 'No lineup slot is short, so this is the highest stored rating among unrostered pool players, not a recommendation. ') +
-      esc(free.players.length) + ' pool players are off every roster in that response. Showing ' + shown.length + '.</p>' + btn +
+    return '<h3>Available in this league</h3><p class="help">' +
+      (hole ? "These players can fill an open lineup slot. " : "No lineup slot is open, so this is the highest-rated unrostered players. ") +
+      esc(free.players.length) + " unrostered. Showing " + shown.length + ".</p>" + btn +
       sortableScout("scout-available", shown, [["name", "Player"], ["pos", "Pos"], ["ovr", "Rating"]], function (p) {
         return '<tr><td class="name-col"><button type="button" class="btn" data-add="' + esc(p.id) + '">Compare</button> ' + esc(p.name) + '</td><td>' + esc(p.pos) + '</td><td>' + esc(p.ovr) + '</td></tr>';
       });
   }
 
   function tabEval() {
-    return '<article class="ws-card"><div><h2>How a grade is built</h2><p>The number on a player is the GMFB game rating already stored on the roster pool. It is not rewritten by headlines.</p><ul><li>Sleeper ADP, when it is a real rank under 999, is a market signal. The scout card may nudge the displayed grade by at most 3 points. Unranked ADP is not a penalty.</li><li>Search rank and popularity are not skill.</li><li>PFF figures inside the scout card are labeled estimates. There is no official PFF or ESPN grade in this build.</li><li>Fantasy points exist only inside a chosen league, and only as that league\'s scoring settings. They are not added to the GMFB rating.</li></ul></div></article>';
+    return '<article class="ws-card"><div><h2>How a grade is built</h2><p>The number on a player is the game rating. Headlines do not change it.</p><ul><li>Sleeper ADP, when it is a real rank, is a market signal. The scout card may nudge the displayed grade by at most 3 points. Unranked ADP is not a penalty.</li><li>Search rank and popularity are not skill.</li><li>PFF numbers on a scout card are estimates, not an official PFF grade.</li><li>Fantasy points stay inside the league you picked. They are not added to the game rating.</li></ul></div></article>';
   }
 
   function tabCompare() {
@@ -459,12 +456,11 @@
       var lg = activeLeague();
       var pts = recordedFor(p, lg);
       var partHtml = (pts.parts || []).slice(0, 8).map(function (part) {
-        return '<div><span>' + esc(part.key) + ' ' + esc(part.stat) + ' × ' + esc(part.rate) + '</span><b>' + esc(part.points) + '</b></div>';
+        return '<div><span>' + esc(STAT_LABELS[part.key] || part.key) + ' ' + esc(part.stat) + ' × ' + esc(part.rate) + '</span><b>' + esc(part.points) + '</b></div>';
       }).join("");
-      return '<article class="ws-card"><div><h3>' + esc(p.name) + '</h3><p>' + esc(p.pos) + ' · ' + esc(D().nflTeam(p, sl, root.AFA_NFL_AVAIL || null).label) + '</p><p>Stored game rating ' + esc(p.ovr) + '</p><p>Sleeper ADP ' + (adp == null ? 'Unranked' : esc(adp)) + '</p>' +
+      return '<article class="ws-card"><div><h3>' + esc(p.name) + '</h3><p>' + esc(p.pos) + ' · ' + esc(D().nflTeam(p, sl, root.AFA_NFL_AVAIL || null).label) + '</p><p>Game rating ' + esc(p.ovr) + '</p><p>ADP ' + (adp == null ? 'Unranked' : esc(adp)) + '</p>' +
         '<p>Recorded points ' + (pts.total == null ? 'not scored' : esc(pts.total)) + (pts.season ? ' in ' + esc(pts.season) : '') + '. ' + esc(pts.note || '') + '</p>' +
         (partHtml ? '<div class="ws-stats">' + partHtml + '</div>' : '') +
-        '<p class="help">' + esc((root.AFARealStatus ? root.AFARealStatus.formAdjustment() : { reason: "No evidence to adjust." }).reason) + '</p>' +
         '<button type="button" class="btn" data-drop="' + esc(p.id) + '">Remove</button></div></article>';
     }).join("");
     var lgName = activeLeague();
@@ -473,26 +469,25 @@
       '<p class="help">Open Overview on a league and use Compare on a roster row.</p>';
   }
 
+  function niceWhen(iso) {
+    if (!iso) return "";
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return "";
+    try { return d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" }) + " ET"; }
+    catch (e) { return ""; }
+  }
   function tabNews() {
-    var cov = root.AFANews ? root.AFANews.coverage() : null;
     var rows = newsItems.slice(0, 30).map(function (n) {
+      var when = niceWhen(n.publishedAt);
+      var league = n.league === "NCAAF" ? "College" : (n.league || "NFL");
       return '<article class="ws-news"><p>' + storyMarksHtml((n.title || "") + " " + (n.summary || "")) + ' <strong>' + esc(n.title) + '</strong> <span class="ws-flag ws-flag-' + esc(n.flag) + '">' + esc(n.flag) + '</span></p>' +
-        '<p class="help">' + esc(n.league || "") + ' · ' + esc(n.division || "") + ' · ' + esc(n.source || "") + '</p>' +
-        '<p class="help">Published ' + esc(n.publishedAt || "Not on record") + ' · Retrieved ' + esc(n.retrievedAt || "Not on record") + '</p>' +
-        (n.sourceUrl ? '<p><a href="' + esc(n.sourceUrl) + '" rel="noopener noreferrer">Source</a></p>' : '') +
+        '<p class="help">' + esc(league) + (when ? " · " + esc(when) : "") + '</p>' +
+        (n.sourceUrl ? '<p><a href="' + esc(n.sourceUrl) + '" rel="noopener noreferrer">Read story</a></p>' : '') +
         '</article>';
     }).join("");
-    var fresh = root.AFANews ? root.AFANews.freshness({
-      snapshotAt: scoutState.snapshotAt,
-      lastSuccessAt: newsCursor && newsCursor.lastSuccessAt,
-      lastError: newsCursor && newsCursor.lastError && newsCursor.lastError.message,
-      backoffUntil: root.__newsBackoffUntil ? new Date(root.__newsBackoffUntil).toISOString() : null
-    }) : null;
-    return '<p class="help">' + esc(fresh ? fresh.banner : '') + '</p>' +
-      '<p class="help">' + esc(cov ? cov.check + ' ' + cov.notGuaranteed : '') + '</p>' +
-      '<p class="help">' + esc(cov ? cov.ncaaf : '') + ' ' + esc(cov ? cov.dailySeparated : '') + '</p>' +
-      '<button type="button" class="btn btn-primary" id="btn-news-now">Check headlines now</button>' +
-      '<div id="news-status" class="help">' + esc(scoutState.newsStatus || "") + '</div>' + rows;
+    return '<button type="button" class="btn btn-primary" id="btn-news-now">Check headlines now</button>' +
+      '<div id="news-status" class="help">' + esc(scoutState.newsStatus || "") + '</div>' +
+      (rows || '<p class="help">No headlines yet.</p>');
   }
 
   function tabStats() {
@@ -561,7 +556,7 @@
   function loadLeagueRosters() {
     var lg = activeLeague();
     if (!lg || !lg.leagueId || !root.AFALeagueScout) return;
-    scoutState.faNote = "Loading rosters from api.sleeper.app…";
+    scoutState.faNote = "Loading league rosters…";
     fetch("https://api.sleeper.app/v1/league/" + encodeURIComponent(lg.leagueId) + "/rosters").then(function (r) {
       if (!r.ok) throw new Error("HTTP " + r.status);
       return r.json();
@@ -573,7 +568,7 @@
       scoutState.faNote = "";
       paintScouting();
     }).catch(function (err) {
-      scoutState.faNote = "League rosters did not load (" + ((err && err.message) || "failed") + "). Other clubs' players are not labeled free agents.";
+      scoutState.faNote = "League rosters did not load. Unrostered players stay hidden.";
       paintScouting();
     });
   }
@@ -583,37 +578,23 @@
       if (!data || !data.items) return;
       newsItems = data.items;
       scoutState.snapshotAt = data.fetchedAt || null;
-      if (root.AFANewsTicker && root.AFANewsTicker.setFreshness && root.AFANews) {
-        root.AFANewsTicker.setFreshness(root.AFANews.freshness({ snapshotAt: data.fetchedAt }).banner);
-      }
       if (scoutState.tab === "news") paintScouting();
     }).catch(function () {});
   }
 
-  function publishFreshness(errorText) {
-    if (!root.AFANews || !root.AFANewsTicker || !root.AFANewsTicker.setFreshness) return;
-    var until = root.__newsBackoffUntil ? new Date(root.__newsBackoffUntil).toISOString() : null;
-    root.AFANewsTicker.setFreshness(root.AFANews.freshness({
-      snapshotAt: scoutState.snapshotAt,
-      lastSuccessAt: newsCursor && newsCursor.lastSuccessAt,
-      lastError: errorText || (newsCursor && newsCursor.lastError && newsCursor.lastError.message) || null,
-      backoffUntil: until
-    }).banner);
-  }
+  function publishFreshness() {}
 
   function checkNews(force) {
     if (!root.AFANews || !root.AFARefreshClock) return;
     var now = new Date();
     if (!force && root.__newsBackoffUntil && Date.now() < root.__newsBackoffUntil) {
-      scoutState.newsStatus = "Last live check failed. Waiting until " + new Date(root.__newsBackoffUntil).toISOString() + " before another request. The snapshot stays on screen.";
+      scoutState.newsStatus = "Headlines could not be refreshed. Try again in a few minutes.";
       publishFreshness(scoutState.newsStatus);
       if (scoutState.tab === "news") paintScouting();
       return;
     }
     if (!root.AFARefreshClock.inNewsWindow(now)) {
-      scoutState.newsStatus = force
-        ? "Outside 8:00 AM–10:55 PM Eastern. A manual check was not sent, so a closed window is not reported as an empty news day."
-        : "Outside 8:00 AM–10:55 PM Eastern. No headline check was sent.";
+      scoutState.newsStatus = "Headline checks run from 8:00 AM to 10:55 PM Eastern.";
       publishFreshness(null);
       if (scoutState.tab === "news") paintScouting();
       return;
@@ -652,7 +633,9 @@
         scoutState.newsFails = (scoutState.newsFails || 0) + 1;
         root.__newsBackoffUntil = Date.now() + root.AFANews.backoffMs(scoutState.newsFails);
       }
-      scoutState.newsStatus = (liveOk ? "Live response " + now.toISOString() : "Live request failed " + now.toISOString()) + ". New headlines " + added.length + "." + (outages.length ? " Outage: " + outages.join("; ") + "." : "") + " Snapshot " + (scoutState.snapshotAt || "not loaded") + ". Base ratings were not changed. This is not a five-minute guarantee.";
+      scoutState.newsStatus = liveOk
+        ? (added.length ? added.length + " new headlines." : "Headlines are up to date.")
+        : "Headlines could not be refreshed.";
       if (added.length && root.AFANewsTicker && root.AFANewsTicker.setHeadlines) root.AFANewsTicker.setHeadlines(newsItems, "");
       publishFreshness(liveOk ? null : outages.join("; "));
       if (scoutState.tab === "news") paintScouting();
