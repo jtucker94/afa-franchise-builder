@@ -3,7 +3,7 @@
  * before any script runs). Never tied to the save key afa-gm-franchise-builder-v029. */
 (function (W) {
   // VERSION is the one version source: the splash shows it and saves are stamped with it.
-  var BRAND = { NAME: "Gridlock AFA", LEAGUE: "Alliance Football Association", VERSION: "0.1.45" };
+  var BRAND = { NAME: "Gridlock AFA", LEAGUE: "Alliance Football Association", VERSION: "0.1.46" };
   W.AFA_BRAND = BRAND;
   function apply() {
     document.querySelectorAll("[data-brand]").forEach(function (el) { el.textContent = BRAND.NAME; });
