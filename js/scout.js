@@ -230,7 +230,6 @@
         </div>
         <div class="sl-meta">${e.team ? e.team : "Free Agent"} · ${e.dc ? e.dc + (e.dco ? " #" + e.dco : "") : "Depth: Not on record"}${sn ? " · Snaps " + sn : ""}${e.inj ? ` · <span class="sl-inj">${e.inj}${e.injPart ? " (" + e.injPart + ")" : ""}</span>` : ""}${e.yx != null ? " · Yr " + (e.yx + 1) : ""}</div>
         <div class="sl-stats">${cells || NR}</div>
-        <div class="sl-src">Sleeper market data · ${String(S.meta.fetchedAt).slice(0, 10)}</div>
       </div>`;
   }
 

@@ -71,8 +71,8 @@
       omitted: omitted,
       projection: false,
       note: any
-        ? "Points from recorded season stats and this league's scoring settings. Not a projection."
-        : "No mapped recorded stats for the non-zero scoring keys on file."
+        ? "Points from recorded season stats and this league's scoring. Not a projection."
+        : "No recorded points for this league's scoring."
     };
   }
 

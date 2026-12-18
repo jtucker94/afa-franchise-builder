@@ -94,16 +94,15 @@
   const COMBINE = [["forty", "40-yd dash", "s", 4.2, 5.6, true], ["vertical", "Vertical", '"', 20, 46], ["broad_jump", "Broad jump", '"', 90, 145], ["bench", "Bench (225)", " reps", 0, 45], ["cone", "3-cone", "s", 6.4, 8.3, true], ["shuttle", "Shuttle", "s", 3.9, 5.0, true]];
   function combineHtml(pr) {
     const c = pr.combine;
-    if (!c) return `<div class="apt-card"><h4>NFL Combine</h4>${NR}<div class="apt-src">nflverse combine data (PFR) has no entry for this player.</div></div>`;
+    if (!c) return `<div class="apt-card"><h4>NFL Combine</h4>${NR}</div>`;
     const bars = COMBINE.map(([k, l, u, lo, hi, inv]) => c[k] == null ? kv(l, null) : bar(l, c[k] + u, ((inv ? hi - c[k] : c[k] - lo) / (hi - lo)) * 100, "scale " + lo + "–" + hi)).join("");
     return `<div class="apt-card"><h4>${c.year} NFL Combine <small>${esc(c.school || "")}</small></h4>
-      ${kv("Height", c.ht)}${kv("Weight", c.wt ? c.wt + " lbs" : null)}${bars}${kv("Arm length", null)}${kv("Hand size", null)}${kv("Wonderlic", null)}
-      <div class="apt-src">Bars are a fixed reference scale, not a percentile. Source: ${esc(pr.src.combine)}. Arm/hand/Wonderlic not in source.</div></div>`;
+      ${kv("Height", c.ht)}${kv("Weight", c.wt ? c.wt + " lbs" : null)}${bars}</div>`;
   }
   function pctHtml(pr) {
     const x = pr.percentiles; const L = { pyds: "Pass yds", ptd: "Pass TD", int: "INT (low=better)", cmp: "Completions", ryds: "Rush yds", rtd: "Rush TD", car: "Carries", rec: "Receptions", recyds: "Rec yds", rectd: "Rec TD", tgt: "Targets", dsk: "Sacks", solo: "Solo tkl", ast: "Ast tkl", tfl: "TFL", qbh: "QB hits", ff: "Forced fum", dint: "INT", pd: "Passes def", fgm: "FG made", fga: "FG att", xpm: "XP made", fglng: "Long FG", punts: "Punts", puntyds: "Punt yds", pin20: "Inside 20", g: "Games" };
-    if (!x) return `<div class="apt-card"><h4>Percentiles vs position</h4>${NR}<div class="apt-src">Requires 6+ games in the 2025 regular season.</div></div>`;
-    return `<div class="apt-card"><h4>${x.season} percentile vs ${pr.pos} <small>n=${x.n}</small></h4>${Object.entries(x.vals).map(([k, o]) => bar(L[k] || k, o.v, o.pct, o.pct + "th")).join("")}<div class="apt-src">${esc(pr.src.percentiles)}</div></div>`;
+    if (!x) return `<div class="apt-card"><h4>Percentiles vs position</h4>${NR}</div>`;
+    return `<div class="apt-card"><h4>${x.season} percentile vs ${pr.pos}</h4>${Object.entries(x.vals).map(([k, o]) => bar(L[k] || k, o.v, o.pct, o.pct + "th")).join("")}</div>`;
   }
   function chartHtml(c) {
     if (!c || !c.seasons || !c.seasons.length) return "";
@@ -126,9 +125,9 @@
     return `<div class="apt-statcards">${s.map(([key, l]) => `<div class="apt-sc"><b>${D[key] ?? 0}</b><span>Career ${l}</span></div>`).join("")}</div>`;
   }
   function collegeHtml(pr) {
-    const cs = pr.college_stats; if (!cs || !cs.length) return `<div class="afc-empty">College stats: Not on record (no ESPN college stat line).</div>`;
+    const cs = pr.college_stats; if (!cs || !cs.length) return `<div class="afc-empty">College stats: Not on record</div>`;
     const by = {}; cs.forEach((r) => (by[r.cat] = by[r.cat] || []).push(r));
-    return Object.entries(by).map(([cat, rows]) => `<div class="afc-group"><div class="afc-glabel">${esc(cat)}</div><div class="afc-scroll"><table class="afc-table"><thead><tr><th>Season</th>${(rows[0].labels || rows[0].names).map((n) => `<th>${esc(n)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr><td>${r.season}</td>${r.stats.map((v) => `<td>${esc(v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div></div>`).join("") + `<div class="afc-src">Source: ESPN college athlete stats API. Coverage is mostly FBS; FCS/D-II seasons may be absent.</div>`;
+    return Object.entries(by).map(([cat, rows]) => `<div class="afc-group"><div class="afc-glabel">${esc(cat)}</div><div class="afc-scroll"><table class="afc-table"><thead><tr><th>Season</th>${(rows[0].labels || rows[0].names).map((n) => `<th>${esc(n)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr><td>${r.season}</td>${r.stats.map((v) => `<td>${esc(v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div></div>`).join("");
   }
   function afaPanel(id, st, team, lp) {
     st = getState(st);
@@ -140,12 +139,11 @@
     return `<div class="apt-card afa"><h4>${esc(team.city)} ${esc(team.nick)} <small>AFA</small></h4>
       ${kv("Jersey", lp && lp.number != null ? "#" + lp.number : null)}${kv("Depth / role", role)}${kv("Contract", ct ? `${money(ct.apy)}/yr · cap ${money(ct.capHit)} · ${ct.yearsRemaining ?? "?"} yrs left` : null)}${lp && lp.onIR ? kv("Status", "Injured reserve") : ""}
       ${lp && lp.ovr != null ? bar("Game OVR", lp.ovr, lp.ovr) : ""}${gr ? bar("AFA grade", gr.overall, gr.overall, "conf " + Math.round((gr.confidence || 0) * 100) + "%") : ""}
-      <div class="apt-sub">AFA ${ps ? ps.season || "" : ""} season stats</div><div class="apt-statcards">${psRows || NR}</div>
-      <div class="apt-src">Game-state values (simulated AFA league), not real NFL data.</div></div>`;
+      <div class="apt-sub">AFA ${ps ? ps.season || "" : ""} season stats</div><div class="apt-statcards">${psRows || NR}</div></div>`;
   }
   function attrsHtml(lp) {
     const s = lp && lp.scout && lp.scout.madden; if (!s) return "";
-    return `<div class="apt-card"><h4>Game attributes <small>AFA ratings</small></h4>${(s.keys || []).slice(0, 12).map(([k, l]) => bar(l, s.attrs[k], s.attrs[k])).join("")}<div class="apt-src">In-game ratings (not real measurements).</div></div>`;
+    return `<div class="apt-card"><h4>Game attributes</h4>${(s.keys || []).slice(0, 12).map(([k, l]) => bar(l, s.attrs[k], s.attrs[k])).join("")}</div>`;
   }
 
   /* ---------- profile ---------- */
@@ -210,13 +208,12 @@
       <div class="apt-tabs">${["Overview", "NFL Stats", "College", "High School", "Bio & History"].map((t, i) => `<button data-t="${i}" class="${i ? "" : "on"}">${t}</button>`).join("")}</div>
       <div class="apt-body">
         <section data-t="0" class="on"><div class="apt-grid">${afaPanel(id, st, team, lp)}${W.AFA && W.AFA.sleeperHtml && lp ? `<div class="apt-card apt-sleeper">${W.AFA.sleeperHtml(lp)}</div>` : ""}${pctHtml(pr)}${combineHtml(pr)}${attrsHtml(lp)}
-          <div class="apt-card"><h4>Honors & grades</h4>${kv("Awards", aw)}<div class="apt-src">${pr.awards ? esc(pr.awards.asOf) : "Awards: Not on record (undrafted players are not covered by the source)."}</div>${kv("PFF grade", null)}<div class="apt-src">Not on record (PFF paywalled)</div></div></div>${chartHtml(c)}</section>
+          <div class="apt-card"><h4>Honors</h4>${kv("Awards", aw)}</div></div>${chartHtml(c)}</section>
         <section data-t="1">${W.AFACareersUI ? W.AFACareersUI.statsHtml(id) : NR}</section>
         <section data-t="2">${collegeHtml(pr)}</section>
-        <section data-t="3"><div class="apt-card">${kv("High school", hs)}${kv("HS stats", null)}<div class="apt-src">No public structured high-school stat source is available. ${pr.src && pr.src.high_school ? "HS: " + esc(pr.src.high_school) : ""}</div></div></section>
+        <section data-t="3"><div class="apt-card">${kv("High school", hs)}${kv("HS stats", null)}</div></section>
         <section data-t="4"><div class="apt-grid"><div class="apt-card"><h4>Bio</h4>${kv("Born", pr.birthdate)}${kv("Birthplace", bp && esc(bp))}${kv("High school", hs)}${kv("College", esc(pr.college || ""))}${kv("Draft", draft)}${kv("Senior Bowl", sb)}${kv("Weigh-ins", wi)}</div>
-          <div class="apt-card"><h4>Jersey history</h4>${jh || NR}<div class="apt-src">nflverse weekly rosters (1999–2026)</div></div>
-          <div class="apt-card"><h4>Sources</h4>${Object.entries(pr.src || {}).map(([k, v]) => kv(k, esc(v))).join("")}</div></div></section>
+          <div class="apt-card"><h4>Jersey history</h4>${jh || NR}</div></div></section>
       </div></div>`;
     document.body.appendChild(modal);
     modal.addEventListener("click", (e) => {

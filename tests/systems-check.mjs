@@ -245,7 +245,7 @@ try {
   status.steps.leagueDesk = home;
   if (!home || !home.recap || !home.export) throw new Error("league desk missing recap or export");
   await metrics(390, 844);
-  const menuFit = await evalJson("JSON.stringify((function(){var bad=[]; document.querySelectorAll('#hub-nav button, .menu-tile, #btn-sim-now, #mobile-menu-btn').forEach(function(b){ if(b.hidden) return; var label=b.querySelector('.hub-nav-text, .menu-tile-text'); var text=(label?label.textContent:b.textContent).replace(/\\s+/g,' ').trim(); if(/^(FA|Sched|Stand|Stad|Dyn|GDay|Sim|Board|Prev|Comm|Depth)$/.test(text)) bad.push(text); if(b.scrollWidth>b.clientWidth+2) bad.push('clip:'+text); }); return {bad:bad, free:(document.querySelector('#hub-nav [data-tab=signings] .hub-nav-text')||{}).textContent||''}; })())");
+  const menuFit = await evalJson("JSON.stringify((function(){var bad=[]; document.querySelectorAll('#hub-nav button, .menu-tile, #btn-sim-now, #mobile-menu-btn').forEach(function(b){ if(b.hidden) return; var label=b.querySelector('.hub-nav-text, .menu-tile-text'); var text=(label?label.textContent:b.textContent).replace(/\\s+/g,' ').trim(); if(/^(FA|Sched|Stand|Stad|Dyn|GDay|Sim|Board|Prev|Comm|Depth)$/.test(text)) bad.push(text); if(b.scrollWidth>b.clientWidth+2) bad.push('clip:'+text); }); return {bad:bad, free:(function(){var b=document.querySelector('#hub-nav [data-tab=signings]'); return b?(b.querySelector('.hub-nav-text')||b).textContent.replace(/\\s+/g,' ').trim():'';})()}; })())");
   status.steps.menuFit = menuFit;
   if (!menuFit || menuFit.free !== "Free Agency" || (menuFit.bad && menuFit.bad.length)) throw new Error("menu labels clipped or abbreviated: " + JSON.stringify(menuFit && menuFit.bad));
   await shot("league-menu-iphone");
