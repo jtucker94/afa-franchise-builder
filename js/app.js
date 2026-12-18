@@ -64,7 +64,7 @@
 
   function freshState() {
     return {
-      version: "0.1.45",
+      version: "0.1.46",
       phase: "menu",
       mode: null,
       userTeamId: null,
@@ -227,7 +227,7 @@
     });
     return AFADraft.clashesWithAny(p, owned);
   }
-  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.45";
+  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.46";
   function save() {
     try {
       enforceUniquePlayers();
@@ -290,7 +290,7 @@
         return false;
       }
       const ver = savedState.version || parsed.version;
-      if (![APP_VERSION,"0.1.45","0.1.44","0.1.43","0.1.42","0.1.41","0.1.40","0.1.39","0.1.38","0.1.37","0.1.36","0.1.35","0.1.34","0.1.33","0.1.32","0.1.31","0.1.30","0.1.29","0.1.28","0.1.27","0.1.26","0.1.25","0.1.24","0.1.23","0.1.22","0.1.21","0.1.20","0.1.19","0.1.17","0.1.16","0.1.15","0.1.14","0.1.13","0.1.12","0.1.11","0.1.10","0.1.9","0.1.8","0.1.7","0.1.6","0.1.5","0.1.4","0.1.3","0.1.2","0.1.1","0.1"].includes(ver)) return false;
+      if (![APP_VERSION,"0.1.46","0.1.45","0.1.44","0.1.43","0.1.42","0.1.41","0.1.40","0.1.39","0.1.38","0.1.37","0.1.36","0.1.35","0.1.34","0.1.33","0.1.32","0.1.31","0.1.30","0.1.29","0.1.28","0.1.27","0.1.26","0.1.25","0.1.24","0.1.23","0.1.22","0.1.21","0.1.20","0.1.19","0.1.17","0.1.16","0.1.15","0.1.14","0.1.13","0.1.12","0.1.11","0.1.10","0.1.9","0.1.8","0.1.7","0.1.6","0.1.5","0.1.4","0.1.3","0.1.2","0.1.1","0.1"].includes(ver)) return false;
       state = Object.assign(freshState(), savedState);
       state.version = APP_VERSION;
       try { normalizeDraftLabels(); } catch (e) { console.warn("draft label migrate", e); }
@@ -4373,6 +4373,7 @@
           <p class="culture-tag">${club.tagline}</p>
         </div>
       </header>
+      ${ownerApprovalHTML(team)}
       <p class="help">${league.founding} Trophy: ${league.trophy}. Rivalry week: ${league.rivalryWeek}.</p>
       <div class="culture-grid">
         <div><span>Archetype</span><b>${club.archetype}</b></div>
@@ -4392,21 +4393,22 @@
     </article>`;
   }
 
-  function leagueDeskHTML(team) {
+  function ownerApprovalHTML(team) {
     if (window.AFAFranchise) AFAFranchise.defaults(state);
     const score = state.approval && state.approval.score != null ? state.approval.score : 60;
     const warning = score < 35 ? " Owner patience is thin." : "";
     const firing = score < 20 ? " A firing is on the table if this keeps up." : "";
-    const news = (state.leagueNews || []).slice(0, 6).map((item) =>
-      `<li><span class="eyebrow">${item.tag || "Simulated AFA"}</span> ${item.text}</li>`
-    ).join("") || "<li>No simulated headlines yet. Play a week to fill the feed.</li>";
-    return `<section class="panel"><div class="panel-h"><strong>Owner approval</strong><span>${score}</span></div>
-      <div class="panel-b"><p class="help">This meter reacts to simulated wins, losses, and moves.${warning}${firing} ${cultureHomeLine(team)}</p>
-      <p><button type="button" class="btn btn-primary" id="btn-open-culture">Team culture</button></p>
-      <h3>In-league feed</h3><ul class="ws-roster">${news}</ul>
-      <p class="help">Headlines are simulated AFA fiction. They are not NFL news.</p>
-      ${franchiseToolsHTML(team)}
-      </div></section>`;
+    const tone = score < 20 ? "hot" : score < 35 ? "thin" : "steady";
+    const width = Math.max(0, Math.min(100, Number(score) || 0));
+    return `<section class="panel owner-approval" id="owner-approval">
+      <div class="panel-h"><strong>Owner approval</strong><span>${score}</span></div>
+      <div class="panel-b">
+        <div class="approval-meter approval-${tone}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${score}" aria-label="Owner approval"><span style="width:${width}%"></span></div>
+        <p class="help">This meter reacts to simulated wins, losses, and moves.${warning}${firing} ${cultureHomeLine(team)}</p>
+        <p><button type="button" class="btn btn-primary" id="btn-open-culture">Team culture</button></p>
+        ${franchiseToolsHTML()}
+      </div>
+    </section>`;
   }
 
   function franchiseToolsHTML() {
@@ -4436,80 +4438,134 @@
     if (state.approval.firing) toast("Owner warning: " + (state.approval.warning || "The seat is hot."));
   }
 
-  function renderLeagueHomeHTML(team) {
-    const roster = rosterOf(team.id);
-    const avg = roster.length ? Math.round(roster.reduce((s, p) => s + p.ovr, 0) / roster.length) : 0;
-    const hc = coachById(state.coachAssign[team.id]);
-    const rec = records()[team.id] || { w: 0, l: 0, t: 0, pf: 0, pa: 0 };
-    const next = nextGameFor(team.id);
-    let nextHtml = `<p class="help">No upcoming game on the slate.</p>`;
-    if (next) {
-      const g = next.game;
-      const oppId = g.home === team.id ? g.away : g.home;
-      const opp = teamById(oppId);
-      const homeAway = g.home === team.id ? "vs" : "@";
-      nextHtml = `<div class="home-next">
-        <div class="eyebrow">Week ${next.week} · ${homeAway} ${opp.abbr}</div>
-        <div class="home-next-row">${logoImg(team)} <span class="vs">vs</span> ${logoImg(opp)}</div>
-        <div class="help">${displayName(team)} ${homeAway} ${displayName(opp)}</div>
-      </div>`;
-    }
-    ensurePicks();
-    const myPicks = picksOwnedBy(team.id).slice(0, 12);
-    const picksHtml = myPicks.length
-      ? `<div class="panel" style="margin-top:12px"><div class="panel-h"><strong>Draft capital</strong><span class="help">${picksOwnedBy(team.id).length} owned</span></div>
-        <div class="panel-b" style="display:flex;flex-wrap:wrap;gap:6px">${myPicks.map((pk) => `<span class="sel-pill pick-pill">${pickLabel(pk)}</span>`).join("")}</div></div>`
-      : "";
-    const stars = roster.slice().sort((a, b) => b.ovr - a.ovr).slice(0, 6);
-    const starHtml = stars.map((p) =>
-      `<div class="home-star" data-scout="${p.id}" data-player-id="${p.id}"><span class="jersey">#${jerseyNum(p)}</span> <strong data-profile="${p.id}">${p.name}</strong> <span class="pos-pill pos-${p.pos}">${p.pos}</span> <span class="${ovrClass(p.ovr)}">${p.ovr}</span></div>`
-    ).join("") || `<p class="help">No roster yet.</p>`;
+  function recText(id) {
+    const r = records()[id] || { w: 0, l: 0, t: 0 };
+    return r.w + "–" + r.l + (r.t ? "–" + r.t : "");
+  }
 
+  function currentWeekNumber() {
+    const n = Number(state.week);
+    return n > 0 ? n : 1;
+  }
+
+  function matchupSidesHTML(club, opp, mark) {
+    return `<div class="home-matchup-sides">
+      <div class="home-side">${logoImg(club, "lg")}<strong>${esc(club.nick)}</strong><span class="rec">${mark && mark.mine != null ? mark.mine : recText(club.id)}</span><span class="help">${esc(club.city)}</span></div>
+      <div class="home-vs">${mark && mark.mid ? mark.mid : "VS"}</div>
+      <div class="home-side">${logoImg(opp, "lg")}<strong>${esc(opp.nick)}</strong><span class="rec">${mark && mark.theirs != null ? mark.theirs : recText(opp.id)}</span><span class="help">${esc(opp.city)}</span></div>
+    </div>`;
+  }
+
+  function homeMatchupHTML(team) {
+    const weekNum = currentWeekNumber();
+    const weeks = state.schedule || [];
+    const weekGames = weeks[weekNum - 1] || [];
+    const mine = weekGames.find((g) => g && (g.home === team.id || g.away === team.id));
+    const played = !!(mine && mine.played);
+    const title = state.seasonDone ? "Season final" : (played ? ("Week " + weekNum + " final") : ("Week " + weekNum + " Upcoming"));
+    let accent = team.secondary;
+    let body = `<p class="help">No upcoming game on the slate.</p>`;
+    if (mine) {
+      const homeClub = mine.home === team.id;
+      const opp = teamById(homeClub ? mine.away : mine.home);
+      accent = opp.primary;
+      if (played) {
+        const ours = homeClub ? mine.hs : mine.as;
+        const theirs = homeClub ? mine.as : mine.hs;
+        body = matchupSidesHTML(team, opp, { mine: ours, theirs: theirs, mid: ours + "–" + theirs }) +
+          `<p class="home-where">${esc(displayName(teamById(mine.away)))} ${mine.as}, ${esc(displayName(teamById(mine.home)))} ${mine.hs}. Simulated AFA score.</p>`;
+      } else {
+        const place = homeClub ? "vs" : "@";
+        body = matchupSidesHTML(team, opp, { mid: homeClub ? "VS" : "@" }) +
+          `<p class="home-where">${esc(displayName(team))} ${place} ${esc(displayName(opp))}. Simulated AFA matchup.</p>` +
+          `<button class="btn btn-live" data-home-tab="sim" type="button">Play Week</button>`;
+      }
+    } else if (state.seasonDone) {
+      body = `<p class="help">The regular season is over. Simulated AFA results are on the schedule.</p>`;
+    } else if (weekGames.length) {
+      const nxt = nextGameFor(team.id);
+      let extra = "";
+      if (nxt && nxt.game) {
+        const g = nxt.game;
+        const homeClub = g.home === team.id;
+        const opp = teamById(homeClub ? g.away : g.home);
+        extra = " Next game is Week " + nxt.week + " " + (homeClub ? "vs" : "@") + " " + esc(displayName(opp)) + ".";
+      }
+      body = `<p class="help">Bye week.${extra} Simulated AFA slate.</p>`;
+    }
+    return `<section class="home-matchup" id="home-matchup" data-week="${weekNum}" style="--home-a:${team.primary};--home-b:${accent}">
+      <div class="home-matchup-top"><h2>${title}</h2><span class="home-kicker">Simulated AFA</span></div>
+      ${body}
+    </section>`;
+  }
+
+  function afaNewsHTML(team) {
+    if (window.AFAFranchise) AFAFranchise.defaults(state);
+    const rec = records()[team.id] || { w: 0, l: 0, t: 0 };
+    const rows = [];
+    if (rec.w + rec.l + rec.t) {
+      rows.push(`<li><span class="eyebrow">Simulated AFA</span> ${esc(displayName(team) + " are " + rec.w + "–" + rec.l + (rec.t ? "–" + rec.t : "") + " after simulated AFA games.")}</li>`);
+    }
+    (state.leagueNews || []).slice(0, 8).forEach((item) => {
+      rows.push(`<li><span class="eyebrow">${esc(item.tag || "Simulated AFA")}</span> ${esc(item.text || "")}</li>`);
+    });
+    const list = rows.join("") || "<li>No simulated headlines yet. Play a week to fill the feed.</li>";
+    return `<section class="panel home-news" id="afa-news">
+      <div class="panel-h"><strong>AFA news</strong><span class="help">Simulated</span></div>
+      <div class="panel-b">
+        <ul class="afa-news-feed">${list}</ul>
+        <p class="help">Headlines are simulated AFA fiction. They are not NFL news.</p>
+        ${collegeCtaHTML()}
+      </div>
+    </section>`;
+  }
+
+  function weekSlateHTML() {
+    const weekNum = currentWeekNumber();
     const weeks = state.schedule || [];
     let scoreWeek = null;
-    let scoreLabel = "This week";
-    for (let i = weeks.length - 1; i >= 0; i--) {
-      if ((weeks[i] || []).some((g) => g.played)) { scoreWeek = weeks[i]; scoreLabel = "Week " + (i + 1) + " scores"; break; }
+    let scoreLabel = "Week " + weekNum + " slate";
+    if (state.seasonDone) {
+      for (let i = weeks.length - 1; i >= 0; i--) {
+        if ((weeks[i] || []).some((g) => g.played)) { scoreWeek = weeks[i]; scoreLabel = "Week " + (i + 1) + " scores"; break; }
+      }
+    } else {
+      scoreWeek = weeks[weekNum - 1] || [];
+      if ((scoreWeek || []).some((g) => g.played)) scoreLabel = "Week " + weekNum + " scores";
     }
-    if (!scoreWeek) {
-      const idx = Math.max(0, (state.week || 1) - 1);
-      scoreWeek = weeks[idx] || [];
-      scoreLabel = "Week " + (idx + 1) + " upcoming";
-    }
+    if (!scoreWeek || !scoreWeek.length) return "";
     let yourScore = "Your club has not played yet.";
-    const scoreLines = (scoreWeek || []).map((g) => {
+    const scoreLines = scoreWeek.map((g) => {
       const h = teamById(g.home);
       const a = teamById(g.away);
+      if (!h || !a) return "";
       const mine = state.userTeamId && (g.home === state.userTeamId || g.away === state.userTeamId);
       if (mine && g.played) yourScore = displayName(a) + " " + g.as + ", " + displayName(h) + " " + g.hs + ". Simulated AFA score.";
       const line = g.played ? (a.abbr + " " + g.as + "–" + g.hs + " " + h.abbr) : (a.abbr + " at " + h.abbr);
       return `<div class="score-line${mine ? " you" : ""}">${line}</div>`;
     }).join("");
-    const news = rec.w + rec.l + rec.t
-      ? (displayName(team) + " are " + rec.w + "–" + rec.l + (rec.t ? "–" + rec.t : "") + " after simulated AFA games.")
-      : "No simulated headlines yet. Play a week to fill the wire.";
+    return `<section class="panel home-slate">
+      <div class="panel-h"><strong>${scoreLabel}</strong><span class="help">Simulated AFA</span></div>
+      <div class="panel-b score-board">${scoreLines}<p class="help">${yourScore}</p></div>
+    </section>`;
+  }
+
+  function renderLeagueHomeHTML(team) {
     return `<div class="league-home">
-      ${leagueDeskHTML(team)}
+      <div class="home-stage">
+        ${homeMatchupHTML(team)}
+        ${afaNewsHTML(team)}
+      </div>
       <div class="home-actions">
-        <button class="btn btn-primary" data-home-tab="lineup">Depth Chart</button>
-        <button class="btn btn-primary" data-home-tab="roster">Roster</button>
-        <button class="btn" data-home-tab="trades">Trades</button>
-        <button class="btn" data-home-tab="signings">Free Agency</button>
-        <button class="btn" data-home-tab="slate">Schedule</button>
-        <button class="btn" data-home-tab="standings">Standings</button>
-        <button class="btn btn-live" data-home-tab="sim">Play Week</button>
+        <button class="btn btn-primary" type="button" data-home-tab="lineup">Depth Chart</button>
+        <button class="btn btn-primary" type="button" data-home-tab="roster">Roster</button>
+        <button class="btn" type="button" data-home-tab="trades">Trades</button>
+        <button class="btn" type="button" data-home-tab="signings">Free Agency</button>
+        <button class="btn" type="button" data-home-tab="slate">Schedule</button>
+        <button class="btn" type="button" data-home-tab="standings">Standings</button>
+        <button class="btn btn-live" type="button" data-home-tab="sim">Play Week</button>
       </div>
-      ${nextHtml}
-      <div class="home-grid">
-        <div class="panel">
-          <div class="panel-h"><strong>${scoreLabel}</strong><span class="help">Simulated AFA</span></div>
-          <div class="panel-b score-board">${scoreLines || "<p class='help'>No slate yet.</p>"}<p class="help">${yourScore}</p></div>
-        </div>
-        <div class="panel">
-          <div class="panel-h"><strong>AFA news</strong><span class="help">Simulated</span></div>
-          <div class="panel-b"><p>${news}</p>${collegeCtaHTML()}</div>
-        </div>
-      </div>
+      ${weekSlateHTML()}
     </div>`;
   }
 

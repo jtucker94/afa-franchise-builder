@@ -241,19 +241,22 @@ try {
 
   await evalJson("JSON.stringify((function(){var b=document.querySelector('#hub-nav [data-tab=home]'); if(b) b.click(); return true;})())");
   await wait(400);
-  const home = await evalJson("JSON.stringify({approval:/Owner/.test(document.body.innerText)&&/approval/i.test(document.body.innerText), feed:/Simulated AFA|No simulated headlines/.test(document.body.innerText), recap:!!document.getElementById('btn-recap'), export:!!document.getElementById('btn-export-league'), seat:!!document.getElementById('btn-hot-seat')})");
-  status.steps.leagueDesk = home;
-  if (!home || !home.recap || !home.export) throw new Error("league desk missing recap or export");
+  const home = await evalJson("JSON.stringify((function(){var st=window.FB.getState(); var week=Number(st.week)||1; var title=st.seasonDone?'season final':('week '+week+' upcoming'); var box=document.getElementById('home-matchup'); var news=document.getElementById('afa-news'); var text=((box&&box.innerText)||'').toLowerCase(); var feed=((news&&news.innerText)||'').toLowerCase(); return {title:text.indexOf(title)>=0, simulated:/simulated afa/.test(text), feed:/simulated afa|no simulated headlines/.test(feed), approval:!!document.getElementById('owner-approval'), recap:!!document.getElementById('btn-recap'), week:week};})())");
+  status.steps.home = home;
+  if (!home || !home.title || !home.simulated || !home.feed) throw new Error("home is missing the week matchup or AFA news");
+  if (home.approval || home.recap) throw new Error("owner approval is still on home");
   await metrics(390, 844);
   const menuFit = await evalJson("JSON.stringify((function(){var bad=[]; document.querySelectorAll('#hub-nav button, .menu-tile, #btn-sim-now, #mobile-menu-btn').forEach(function(b){ if(b.hidden) return; var label=b.querySelector('.hub-nav-text, .menu-tile-text'); var text=(label?label.textContent:b.textContent).replace(/\\s+/g,' ').trim(); if(/^(FA|Sched|Stand|Stad|Dyn|GDay|Sim|Board|Prev|Comm|Depth)$/.test(text)) bad.push(text); if(b.scrollWidth>b.clientWidth+2) bad.push('clip:'+text); }); return {bad:bad, free:(function(){var b=document.querySelector('#hub-nav [data-tab=signings]'); return b?(b.querySelector('.hub-nav-text')||b).textContent.replace(/\\s+/g,' ').trim():'';})()}; })())");
   status.steps.menuFit = menuFit;
   if (!menuFit || menuFit.free !== "Free Agency" || (menuFit.bad && menuFit.bad.length)) throw new Error("menu labels clipped or abbreviated: " + JSON.stringify(menuFit && menuFit.bad));
   await shot("league-menu-iphone");
-  await evalJson("JSON.stringify((function(){var b=document.getElementById('btn-open-culture'); if(b) b.click(); return !!b;})())");
+  await evalJson("JSON.stringify((function(){var b=document.querySelector('#hub-nav [data-tab=culture]'); if(b) b.click(); return !!b;})())");
   await wait(400);
-  const culture = await evalJson("JSON.stringify({tag:/Hold the line/.test(document.body.innerText), logo:document.querySelectorAll('.culture-hero img').length})");
+  const culture = await evalJson("JSON.stringify({tag:/Hold the line/.test(document.body.innerText), logo:document.querySelectorAll('.culture-hero img').length, approval:!!document.getElementById('owner-approval'), locker:/Locker room/i.test((document.getElementById('hub-body')||{}).innerText||''), recap:!!document.getElementById('btn-recap'), export:!!document.getElementById('btn-export-league'), seat:!!document.getElementById('btn-hot-seat')})");
   status.steps.culture = culture;
   if (!culture || !culture.tag) throw new Error("culture page did not open");
+  if (!culture.approval || !culture.recap || !culture.export || !culture.seat) throw new Error("owner approval did not move to the team tab");
+  if (!culture.locker) throw new Error("locker room is missing from the team tab");
   await shot("culture-providence-iphone");
   const saveClear = await evalJson("JSON.stringify((function(){var scroller=document.getElementById('hub-body'); if(scroller) scroller.scrollTop=scroller.scrollHeight; function box(el){if(!el) return null; var r=el.getBoundingClientRect(); var cs=getComputedStyle(el); return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,w:r.width,h:r.height,disp:cs.display};} function hit(a,b){if(!a||!b||a.disp==='none'||a.h<2||b.h<2) return false; return !(a.right<b.left||a.left>b.right||a.bottom<b.top||a.top>b.bottom);} var fab=box(document.getElementById('btn-save-anywhere')); var last=box(document.getElementById('btn-culture-home')); var ticker=box(document.getElementById('real-news-ticker')); var pause=box(document.querySelector('.rnt-btn')); return {fab:fab&&fab.disp, overlapLast:hit(fab,last), overlapTicker:hit(fab,ticker), overlapPause:hit(fab,pause)}; })())");
   status.steps.saveClear390 = saveClear;
