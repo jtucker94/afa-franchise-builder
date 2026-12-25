@@ -60,6 +60,8 @@ check(live.done && live.result && live.result.plays.length > 20, "live coached g
 const appLive = app;
 check(appLive.includes("data-live-fourth") && appLive.includes("createLiveGame"), "game day does not offer in-game coaching calls");
 check(appLive.includes("btn-watch-pbp") && appLive.includes("Drive summaries"), "game viewer is missing play-by-play or drive summaries");
+check(app.includes("clubRecordLabel") && app.includes("Week ") && app.includes("data-peek-team"), "header record or team peek is missing");
+check(app.includes("keyPlayersFor") && app.includes("Open roster"), "team peek does not list key players");
 
 if (failures.length) {
   console.error("FAILED " + failures.length);

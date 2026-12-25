@@ -1921,6 +1921,31 @@ body.save-cta-hover .save-fab:not(:hover):not(:focus-visible) {
 
 /* League Home (post-draft franchise hub) */
 .league-home { display: flex; flex-direction: column; gap: 16px; }
+.team-peek {
+  position: fixed;
+  z-index: 80;
+  width: min(280px, calc(100vw - 16px));
+  background: #121922;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px;
+  box-shadow: var(--shadow);
+}
+.team-peek-h { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+.team-peek ol { margin: 0 0 8px; padding-left: 18px; }
+.team-peek li { margin: 4px 0; }
+.team-peek .btn { min-height: 44px; width: 100%; }
+@media (max-width: 899px) {
+  .team-peek { bottom: 118px !important; max-height: min(48vh, 340px); overflow: auto; }
+}
+[data-peek-team] { cursor: pointer; }
+@media (min-width: 1100px) {
+  #screen-hub .topbar, #screen-hub .hub-nav, #hub-body { padding-left: 28px; padding-right: 28px; }
+  #hub-body { max-width: none; }
+  .league-home { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(280px, 0.8fr); align-items: start; }
+  .league-home .home-actions, .league-home .home-slate { grid-column: 1 / -1; }
+  .home-stage { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(260px, 0.8fr); gap: 16px; }
+}
 .home-stage {
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(260px, 0.9fr);

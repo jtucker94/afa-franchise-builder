@@ -64,7 +64,7 @@
 
   function freshState() {
     return {
-      version: "0.1.48",
+      version: "0.1.49",
       phase: "menu",
       mode: null,
       userTeamId: null,
@@ -228,7 +228,7 @@
     });
     return AFADraft.clashesWithAny(p, owned);
   }
-  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.48";
+  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.49";
   function save() {
     try {
       enforceUniquePlayers();
@@ -291,7 +291,7 @@
         return false;
       }
       const ver = savedState.version || parsed.version;
-      if (![APP_VERSION,"0.1.48","0.1.47","0.1.46","0.1.45","0.1.44","0.1.43","0.1.42","0.1.41","0.1.40","0.1.39","0.1.38","0.1.37","0.1.36","0.1.35","0.1.34","0.1.33","0.1.32","0.1.31","0.1.30","0.1.29","0.1.28","0.1.27","0.1.26","0.1.25","0.1.24","0.1.23","0.1.22","0.1.21","0.1.20","0.1.19","0.1.17","0.1.16","0.1.15","0.1.14","0.1.13","0.1.12","0.1.11","0.1.10","0.1.9","0.1.8","0.1.7","0.1.6","0.1.5","0.1.4","0.1.3","0.1.2","0.1.1","0.1"].includes(ver)) return false;
+      if (![APP_VERSION,"0.1.49","0.1.48","0.1.47","0.1.46","0.1.45","0.1.44","0.1.43","0.1.42","0.1.41","0.1.40","0.1.39","0.1.38","0.1.37","0.1.36","0.1.35","0.1.34","0.1.33","0.1.32","0.1.31","0.1.30","0.1.29","0.1.28","0.1.27","0.1.26","0.1.25","0.1.24","0.1.23","0.1.22","0.1.21","0.1.20","0.1.19","0.1.17","0.1.16","0.1.15","0.1.14","0.1.13","0.1.12","0.1.11","0.1.10","0.1.9","0.1.8","0.1.7","0.1.6","0.1.5","0.1.4","0.1.3","0.1.2","0.1.1","0.1"].includes(ver)) return false;
       state = Object.assign(freshState(), savedState);
       state.version = APP_VERSION;
       try { normalizeDraftLabels(); } catch (e) { console.warn("draft label migrate", e); }
@@ -710,9 +710,107 @@
 
   function logoImg(team, size) {
     const cls = "logo" + (size === "lg" ? " lg" : size === "sm" ? " sm" : "");
-    return '<img class="' + cls + '" src="logos/' + team.logo + '" alt="' + displayName(team) +
+    return '<img class="' + cls + '" data-peek-team="' + team.id + '" src="logos/' + team.logo + '" alt="' + displayName(team) +
       '" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'grid\'">' +
-      '<div class="' + cls + ' fallback" style="display:none;background:' + team.primary + '">' + team.abbr + '</div>';
+      '<div class="' + cls + ' fallback" data-peek-team="' + team.id + '" style="display:none;background:' + team.primary + '">' + team.abbr + '</div>';
+  }
+
+  function clubRecordLabel(teamId) {
+    const r = (typeof records === "function" ? records()[teamId] : null) || { w: 0, l: 0, t: 0 };
+    return "(" + r.w + "-" + r.l + (r.t ? "-" + r.t : "") + ")";
+  }
+
+  function keyPlayersFor(teamId) {
+    return rosterOf(teamId).slice().sort((a, b) => (Number(b.ovr) || 0) - (Number(a.ovr) || 0)).slice(0, 5);
+  }
+
+  function hideTeamPeek() {
+    const el = document.getElementById("team-peek");
+    if (el) el.hidden = true;
+  }
+
+  function showTeamPeek(teamId, anchor) {
+    const team = teamById(teamId);
+    if (!team) return;
+    let el = document.getElementById("team-peek");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "team-peek";
+      el.className = "team-peek";
+      el.hidden = true;
+      document.body.appendChild(el);
+    }
+    const keys = keyPlayersFor(teamId);
+    const rec = clubRecordLabel(teamId);
+    el.innerHTML = `<div class="team-peek-h">${logoImg(team, "sm")}<div><strong>${esc(displayName(team))}</strong><div class="help">${esc(team.city || "")} · ${rec}</div></div></div>
+      <ol>${keys.map((p) => `<li><b>${esc(p.name)}</b> <span>${esc(p.pos || "")}</span> <span class="help">${p.ovr != null ? p.ovr : "—"}</span></li>`).join("") || "<li>No players on this roster yet.</li>"}</ol>
+      <button type="button" class="btn btn-sm btn-primary" data-peek-open="${team.id}">Open roster</button>
+      <p class="help">Ratings shown are the club's current AFA ratings.</p>`;
+    el.hidden = false;
+    const rect = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : { left: 12, bottom: 80, width: 0 };
+    const wide = window.innerWidth >= 900;
+    el.style.left = wide ? Math.max(8, Math.min(window.innerWidth - 280, rect.left)) + "px" : "8px";
+    el.style.right = wide ? "auto" : "8px";
+    el.style.top = wide ? Math.min(window.innerHeight - 220, rect.bottom + 6) + "px" : "auto";
+    el.style.bottom = wide ? "auto" : "108px";
+  }
+
+  function openTeamRoster(teamId) {
+    if (!teamById(teamId)) return;
+    hideTeamPeek();
+    ui.viewTeamId = teamId;
+    ui.hubTab = "roster";
+    renderHub();
+  }
+
+  function bindTeamPeek() {
+    if (document.body.dataset.peekBound) return;
+    document.body.dataset.peekBound = "1";
+    let pressTimer = 0;
+    let pressed = null;
+    document.addEventListener("pointerover", (e) => {
+      if (e.pointerType && e.pointerType !== "mouse") return;
+      const hit = e.target.closest && e.target.closest("[data-peek-team]");
+      if (hit) showTeamPeek(hit.getAttribute("data-peek-team"), hit);
+    });
+    document.addEventListener("pointerout", (e) => {
+      if (e.pointerType && e.pointerType !== "mouse") return;
+      const next = e.relatedTarget && e.relatedTarget.closest && (e.relatedTarget.closest("[data-peek-team]") || e.relatedTarget.closest("#team-peek"));
+      if (!next) hideTeamPeek();
+    });
+    document.addEventListener("pointerdown", (e) => {
+      const open = e.target.closest && e.target.closest("[data-peek-open]");
+      if (open) return;
+      const hit = e.target.closest && e.target.closest("[data-peek-team]");
+      if (!hit || (e.pointerType === "mouse")) return;
+      pressed = hit;
+      clearTimeout(pressTimer);
+      pressTimer = setTimeout(() => {
+        showTeamPeek(hit.getAttribute("data-peek-team"), hit);
+        pressed = null;
+      }, 420);
+    });
+    document.addEventListener("pointerup", () => { clearTimeout(pressTimer); });
+    document.addEventListener("click", (e) => {
+      const open = e.target.closest && e.target.closest("[data-peek-open]");
+      if (open) {
+        e.preventDefault();
+        openTeamRoster(open.getAttribute("data-peek-open"));
+        return;
+      }
+      const hit = e.target.closest && e.target.closest("[data-peek-team]");
+      if (!hit) {
+        if (!(e.target.closest && e.target.closest("#team-peek"))) hideTeamPeek();
+        return;
+      }
+      if (e.target.closest("select, button, a, input")) return;
+      e.preventDefault();
+      const id = hit.getAttribute("data-peek-team");
+      const peek = document.getElementById("team-peek");
+      const touch = window.matchMedia && window.matchMedia("(hover: none)").matches;
+      if (touch && (!peek || peek.hidden)) showTeamPeek(id, hit);
+      else openTeamRoster(id);
+    });
   }
 
   function shuffle(arr, rng) {
@@ -4195,14 +4293,16 @@
     syncHubDraftTab();
 
     const vt = teamById(viewTeamId());
+    bindTeamPeek();
     $("hub-team-select").innerHTML = TEAMS.map((t) =>
       `<option value="${t.id}" ${t.id === vt.id ? "selected" : ""}>${displayName(t)}</option>`
     ).join("");
     $("hub-team-logo").innerHTML = logoImg(vt);
     const hc = coachById(state.coachAssign[vt.id]);
-    $("hub-team-meta").innerHTML = `<strong>${displayName(vt)}</strong><div class="city">${vt.conference} · ${vt.division}${hc ? " · HC " + hc.name : ""}${state.dynasty && state.dynasty.coaches && state.dynasty.coaches[vt.id] ? " · " + state.dynasty.coaches[vt.id].offScheme + " / " + state.dynasty.coaches[vt.id].defScheme : ""}${state.sleeperImport && vt.id === state.userTeamId ? ` · <span class="import-badge">${state.sleeperImport.league} import</span>` : ""}</div>`;
+    $("hub-team-logo").setAttribute("data-peek-team", vt.id);
+    $("hub-team-meta").innerHTML = `<strong data-peek-team="${vt.id}">${displayName(vt)}</strong><div class="city">${clubRecordLabel(vt.id)} · ${vt.conference} · ${vt.division}${hc ? " · HC " + hc.name : ""}${state.dynasty && state.dynasty.coaches && state.dynasty.coaches[vt.id] ? " · " + state.dynasty.coaches[vt.id].offScheme + " / " + state.dynasty.coaches[vt.id].defScheme : ""}${state.sleeperImport && vt.id === state.userTeamId ? ` · <span class="import-badge">${state.sleeperImport.league} import</span>` : ""}</div>`;
 
-    $("hub-week-chip").textContent = state.collegeDraft ? (state.collegeDraft.year + " College Scouting") : (state.seasonDone ? "Season final" : "Week " + state.week);
+    $("hub-week-chip").textContent = state.collegeDraft ? (state.collegeDraft.year + " College Scouting") : ((state.seasonDone ? "Season final" : "Week " + state.week) + " · " + clubRecordLabel(vt.id));
     document.querySelectorAll("#hub-nav [data-tab]").forEach((b) => {
       b.classList.toggle("on", b.getAttribute("data-tab") === ui.hubTab);
     });
@@ -4969,7 +5069,7 @@
       ${coachPanelHTML(team)}
       ${textDriveHTML(team)}
       <p class="help">Watch play-by-play on the pixel field, or quick-sim the result. Coaching calls apply to your next unplayed game. Simulated AFA broadcast, not a real game.</p>
-      <div id="gamedayMount"></div>`;
+      <div id="gamedayMount" hidden></div>`;
     if (g) {
       body += `<div class="panel gd-watch" style="margin-top:12px"><div class="panel-h"><strong>${displayName(teamById(g.home))} ${g.hs}–${g.as} ${displayName(teamById(g.away))}</strong><span class="help">Simulated</span></div>
         <div class="panel-b">
@@ -5023,7 +5123,7 @@
             ${rows.map((t, i) => {
               const r = rec[t.id];
               return `<tr class="${t.id === you ? "you" : ""}">
-                <td style="display:flex;align-items:center;gap:8px">${i + 1}. ${logoImg(t, "sm")} ${t.city} ${t.nick}</td>
+                <td style="display:flex;align-items:center;gap:8px" data-peek-team="${t.id}">${i + 1}. ${logoImg(t, "sm")} ${t.city} ${t.nick}</td>
                 <td class="rec">${r.w}</td><td class="rec">${r.l}</td><td class="rec">${r.t}</td>
                 <td class="rec">${r.pf}</td><td class="rec">${r.pa}</td>
               </tr>`;
@@ -5100,8 +5200,8 @@
           const mine = state.userTeamId && (g.home === state.userTeamId || g.away === state.userTeamId);
           return `<div class="match">
             <div class="wk">${g.played ? "Final" : "Upcoming"} · ${a.abbr} @ ${h.abbr}${mine ? ' · <button class="btn btn-sm" data-watch-game="' + g.home + '|' + g.away + '">Watch</button>' : ""}</div>
-            <div class="side ${aw ? "winner" : ""}"><div class="nm">${logoImg(a, "sm")} ${a.city} ${a.nick}</div><div class="sc">${g.played ? g.as : ""}</div></div>
-            <div class="side ${hw ? "winner" : ""}"><div class="nm">${logoImg(h, "sm")} ${h.city} ${h.nick}</div><div class="sc">${g.played ? g.hs : ""}</div></div>
+            <div class="side ${aw ? "winner" : ""}" data-peek-team="${a.id}"><div class="nm">${logoImg(a, "sm")} ${a.city} ${a.nick}</div><div class="sc">${g.played ? g.as : ""}</div></div>
+            <div class="side ${hw ? "winner" : ""}" data-peek-team="${h.id}"><div class="nm">${logoImg(h, "sm")} ${h.city} ${h.nick}</div><div class="sc">${g.played ? g.hs : ""}</div></div>
           </div>`;
         }).join("")}
       </div>
@@ -5787,15 +5887,7 @@
     // Mount gameday UI + replay if present
     if (ui.hubTab === "gameday" && window.AFAGameDay) {
       const mount = $("gamedayMount");
-      if (mount && AFAGameDay.ui && AFAGameDay.ui.mount) {
-        try {
-          AFAGameDay.ui.mount(mount, {
-            seed: state.week, homeRoster: activeRosterForSim(viewTeamId()),
-            awayRoster: activeRosterForSim(TEAMS.find((t) => t.id !== viewTeamId()).id),
-            stadiumId: viewTeamId()
-          });
-        } catch (e) { console.warn("gameday ui", e); }
-      }
+      if (mount) mount.innerHTML = "";
       const canvas = $("gameday-replay");
       const g = state.lastWatchedGame;
       // One replay loop at a time. Each re-render used to start another
