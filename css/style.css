@@ -1921,6 +1921,11 @@ body.save-cta-hover .save-fab:not(:hover):not(:focus-visible) {
 
 /* League Home (post-draft franchise hub) */
 .league-home { display: flex; flex-direction: column; gap: 16px; }
+.club-page, .injury-page, .leaders-page, .bracket-grid { padding-bottom: 96px; }
+.club-hero { display:flex; gap:12px; align-items:center; padding:16px; border-radius:14px; color:#fff; margin-bottom:12px; }
+.trophy-moment { background:linear-gradient(135deg,#3a2a08,#8a6b22); color:#fff6d8; border-radius:14px; padding:16px; margin-bottom:12px; }
+.bracket-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; }
+.bracket-game { display:grid; grid-template-columns:1fr 1fr auto; gap:8px; padding:6px 0; border-bottom:1px solid var(--line); }
 .team-peek {
   position: fixed;
   z-index: 80;

@@ -62,6 +62,8 @@ check(appLive.includes("data-live-fourth") && appLive.includes("createLiveGame")
 check(appLive.includes("btn-watch-pbp") && appLive.includes("Drive summaries"), "game viewer is missing play-by-play or drive summaries");
 check(app.includes("clubRecordLabel") && app.includes("Week ") && app.includes("data-peek-team"), "header record or team peek is missing");
 check(app.includes("keyPlayersFor") && app.includes("Open roster"), "team peek does not list key players");
+check(app.includes("renderInjuryReportHTML") && app.includes("renderLeadersHTML") && app.includes("renderHistoryHTML") && app.includes("renderPlayoffPageHTML") && app.includes("renderClubPageHTML"), "league pages are missing");
+check(app.includes("noteWeekStorylines") && app.includes("Simulated AFA"), "simulated storylines are not written from save events");
 
 if (failures.length) {
   console.error("FAILED " + failures.length);

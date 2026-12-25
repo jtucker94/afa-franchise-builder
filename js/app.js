@@ -64,7 +64,7 @@
 
   function freshState() {
     return {
-      version: "0.1.49",
+      version: "0.1.50",
       phase: "menu",
       mode: null,
       userTeamId: null,
@@ -228,7 +228,7 @@
     });
     return AFADraft.clashesWithAny(p, owned);
   }
-  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.49";
+  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.50";
   function save() {
     try {
       enforceUniquePlayers();
@@ -291,7 +291,7 @@
         return false;
       }
       const ver = savedState.version || parsed.version;
-      if (![APP_VERSION,"0.1.49","0.1.48","0.1.47","0.1.46","0.1.45","0.1.44","0.1.43","0.1.42","0.1.41","0.1.40","0.1.39","0.1.38","0.1.37","0.1.36","0.1.35","0.1.34","0.1.33","0.1.32","0.1.31","0.1.30","0.1.29","0.1.28","0.1.27","0.1.26","0.1.25","0.1.24","0.1.23","0.1.22","0.1.21","0.1.20","0.1.19","0.1.17","0.1.16","0.1.15","0.1.14","0.1.13","0.1.12","0.1.11","0.1.10","0.1.9","0.1.8","0.1.7","0.1.6","0.1.5","0.1.4","0.1.3","0.1.2","0.1.1","0.1"].includes(ver)) return false;
+      if (![APP_VERSION,"0.1.50","0.1.49","0.1.48","0.1.47","0.1.46","0.1.45","0.1.44","0.1.43","0.1.42","0.1.41","0.1.40","0.1.39","0.1.38","0.1.37","0.1.36","0.1.35","0.1.34","0.1.33","0.1.32","0.1.31","0.1.30","0.1.29","0.1.28","0.1.27","0.1.26","0.1.25","0.1.24","0.1.23","0.1.22","0.1.21","0.1.20","0.1.19","0.1.17","0.1.16","0.1.15","0.1.14","0.1.13","0.1.12","0.1.11","0.1.10","0.1.9","0.1.8","0.1.7","0.1.6","0.1.5","0.1.4","0.1.3","0.1.2","0.1.1","0.1"].includes(ver)) return false;
       state = Object.assign(freshState(), savedState);
       state.version = APP_VERSION;
       try { normalizeDraftLabels(); } catch (e) { console.warn("draft label migrate", e); }
@@ -4233,6 +4233,7 @@
       state.week += 1;
       toast("Week " + (state.week - 1) + " is final.");
     }
+    try { noteWeekStorylines(); } catch (e) { console.warn("storylines", e); }
     save();
     shopCpuWeek();
     ui.slateWeek = state.week;
@@ -4328,6 +4329,11 @@
     else if (ui.hubTab === "gameday") body.innerHTML = renderGameDayHTML(vt);
     else if (ui.hubTab === "sim") body.innerHTML = renderSimHTML();
     else if (ui.hubTab === "college") body.innerHTML = renderCollegeDraftHTML();
+    else if (ui.hubTab === "club") body.innerHTML = renderClubPageHTML(vt);
+    else if (ui.hubTab === "injuries") body.innerHTML = renderInjuryReportHTML(vt);
+    else if (ui.hubTab === "leaders") body.innerHTML = renderLeadersHTML();
+    else if (ui.hubTab === "history") body.innerHTML = renderHistoryHTML();
+    else if (ui.hubTab === "playoffs") body.innerHTML = renderPlayoffPageHTML();
     else body.innerHTML = renderLeagueHomeHTML(vt);
 
     bindHubEvents();
@@ -4482,6 +4488,209 @@
     const trait = AFACultures.simulatedTrait(player.id);
     const fit = AFACultures.cultureFit(trait, club);
     return `<p class="help">Simulated trait: ${trait}. ${fit.note || ""}</p>`;
+  }
+
+  function teamIdForPlayer(pid) {
+    const ids = Object.keys(state.rosters || {});
+    for (let i = 0; i < ids.length; i++) if ((state.rosters[ids[i]] || []).indexOf(pid) >= 0) return ids[i];
+    return null;
+  }
+
+  function seasonStatRows() {
+    return Object.keys(state.playerStats || {}).map((pid) => {
+      const p = playerById(pid);
+      const st = state.playerStats[pid] || {};
+      const tid = teamIdForPlayer(pid);
+      return {
+        id: pid,
+        name: p ? p.name : pid,
+        pos: p ? p.pos : "",
+        age: p ? p.age : null,
+        team: tid,
+        passYds: st.passYds || 0,
+        passTd: st.passTd || 0,
+        rushYds: st.rushYds || 0,
+        rushTd: st.rushTd || 0,
+        recYds: st.recYds || 0,
+        recTd: st.recTd || 0,
+        sacks: st.sacks || 0,
+        ints: st.int || 0
+      };
+    });
+  }
+
+  function topStat(rows, key, n) {
+    return rows.slice().sort((a, b) => (b[key] || 0) - (a[key] || 0)).filter((r) => (r[key] || 0) > 0).slice(0, n || 5);
+  }
+
+  function leaderTable(title, rows, key, label) {
+    const body = rows.length ? rows.map((r, i) => {
+      const club = r.team && teamById(r.team);
+      return `<tr><td>${i + 1}</td><td>${esc(r.name)}</td><td>${esc(r.pos)}</td><td data-peek-team="${r.team || ""}">${club ? esc(club.abbr) : "—"}</td><td>${r[key]}</td></tr>`;
+    }).join("") : `<tr><td colspan="5">No simulated ${label} yet.</td></tr>`;
+    return `<section class="panel"><div class="panel-h"><strong>${title}</strong><span class="help">Simulated</span></div><div class="panel-b"><table class="player-table"><thead><tr><th>#</th><th>Player</th><th>Pos</th><th>Team</th><th>${label}</th></tr></thead><tbody>${body}</tbody></table></div></section>`;
+  }
+
+  function awardPicks(rows) {
+    const scored = rows.map((r) => Object.assign({}, r, {
+      score: (r.passYds || 0) + (r.rushYds || 0) * 1.2 + (r.recYds || 0) + (r.passTd || 0) * 20 + (r.rushTd || 0) * 18 + (r.recTd || 0) * 18 + (r.sacks || 0) * 25 + (r.ints || 0) * 20
+    })).sort((a, b) => b.score - a.score);
+    const mvp = scored[0] || null;
+    const roy = scored.find((r) => r.age != null && r.age <= 23) || null;
+    const groups = [
+      ["QB", (r) => r.pos === "QB"],
+      ["RB", (r) => r.pos === "RB"],
+      ["WR", (r) => r.pos === "WR"],
+      ["TE", (r) => r.pos === "TE"],
+      ["Defense", (r) => ["DE", "DT", "LB", "CB", "S"].indexOf(r.pos) >= 0]
+    ];
+    const all = groups.map(([label, pred]) => ({ label, player: scored.find(pred) || null }));
+    return { mvp, roy, all };
+  }
+
+  function allTimeRecord(teamId) {
+    let w = 0, l = 0, t = 0;
+    (state.seasonHistory || []).forEach((row) => {
+      if (row && row.year === state.seasonYear) return;
+      const rec = row && row.records && row.records[teamId];
+      if (!rec) return;
+      w += rec.w || 0; l += rec.l || 0; t += rec.t || 0;
+    });
+    const cur = records()[teamId] || { w: 0, l: 0, t: 0 };
+    return { w: w + cur.w, l: l + cur.l, t: t + cur.t };
+  }
+
+  function renderClubPageHTML(team) {
+    const rec = records()[team.id] || { w: 0, l: 0, t: 0, pf: 0, pa: 0 };
+    const all = allTimeRecord(team.id);
+    const stad = state.stadiums && state.stadiums[team.id];
+    const data = window.AFAStadiumData && (AFAStadiumData.teams || []).find((row) => row.id === team.id);
+    const cap = (stad && (stad.capacity || stad.cap)) || (data && data.baseCapacity) || "—";
+    const keys = keyPlayersFor(team.id);
+    return `<article class="club-page" style="--club:${team.primary};--club2:${team.secondary}">
+      <header class="club-hero" style="background:linear-gradient(135deg, ${team.primary}, ${team.secondary})">
+        ${logoImg(team, "lg")}
+        <div><p class="eyebrow">${esc(team.city)}</p><h2>${esc(displayName(team))}</h2>
+        <p>${esc(team.conference)} · ${esc(team.division)} · ${clubRecordLabel(team.id)}</p></div>
+      </header>
+      <div class="culture-grid">
+        <div><span>This season</span><b>${rec.w}-${rec.l}${rec.t ? "-" + rec.t : ""}</b></div>
+        <div><span>All-time AFA</span><b>${all.w}-${all.l}${all.t ? "-" + all.t : ""}</b></div>
+        <div><span>Points</span><b>${rec.pf} scored · ${rec.pa} allowed</b></div>
+        <div><span>Stadium</span><b>${esc(team.city)} · ${cap} seats</b></div>
+      </div>
+      <p class="help">City colors, stadium size, and records are for this simulated AFA club. Seat counts come from the league stadium file.</p>
+      <h3>Key players</h3>
+      <ol>${keys.map((p) => `<li>${esc(p.name)} · ${esc(p.pos)} · ${p.ovr}</li>`).join("")}</ol>
+    </article>`;
+  }
+
+  function renderInjuryReportHTML(team) {
+    const rows = [];
+    TEAMS.forEach((club) => {
+      rosterOf(club.id).forEach((p) => {
+        const inj = p.currentInjury;
+        if (!inj && !p.onIR) return;
+        rows.push({ club, p, inj });
+      });
+    });
+    const mine = rows.filter((r) => r.club.id === team.id);
+    const ir = rows.filter((r) => r.p.onIR);
+    const line = (r) => {
+      const left = r.inj && r.inj.gamesRemaining != null ? r.inj.gamesRemaining : "—";
+      const raw = (r.inj && (r.inj.name || r.inj.type || r.inj.label)) || "Injury";
+      const what = String(raw).replace(/_/g, " ");
+      return `<tr><td data-peek-team="${r.club.id}">${esc(r.club.abbr)}</td><td>${esc(r.p.name)}</td><td>${esc(r.p.pos)}</td><td>${esc(String(what))}</td><td>${left} wk</td><td>${r.p.onIR ? "IR" : "Out"}</td></tr>`;
+    };
+    return `<div class="injury-page">
+      <p class="help">Simulated AFA injury report. Return timelines are weeks remaining in this save, not real NFL injury news.</p>
+      <section class="panel"><div class="panel-h"><strong>${esc(displayName(team))} report</strong><span class="help">Simulated</span></div>
+        <div class="panel-b"><table class="player-table"><thead><tr><th>Team</th><th>Player</th><th>Pos</th><th>Injury</th><th>Return</th><th>Status</th></tr></thead>
+        <tbody>${mine.map(line).join("") || `<tr><td colspan="6">No current injuries on this club.</td></tr>`}</tbody></table></div></section>
+      <section class="panel"><div class="panel-h"><strong>League injured reserve</strong><span class="help">Simulated</span></div>
+        <div class="panel-b"><table class="player-table"><thead><tr><th>Team</th><th>Player</th><th>Pos</th><th>Injury</th><th>Return</th><th>Status</th></tr></thead>
+        <tbody>${ir.map(line).join("") || `<tr><td colspan="6">No players are on injured reserve.</td></tr>`}</tbody></table></div></section>
+    </div>`;
+  }
+
+  function renderLeadersHTML() {
+    const rows = seasonStatRows();
+    const awards = awardPicks(rows);
+    const awardLine = (label, p) => `<li><b>${label}</b> · ${p ? esc(p.name) + " · " + esc(p.pos) : "Not awarded yet"}</li>`;
+    return `<div class="leaders-page">
+      <p class="help">Leaders and awards use simulated AFA season stats from this save. They are not NFL totals.</p>
+      <section class="panel"><div class="panel-h"><strong>Awards</strong><span class="help">Simulated</span></div><div class="panel-b"><ul>
+        ${awardLine("MVP", awards.mvp)}
+        ${awardLine("Rookie of the Year", awards.roy)}
+        ${awards.all.map((row) => awardLine("All-AFA " + row.label, row.player)).join("")}
+      </ul><p class="help">Rookie of the Year uses players age 23 or younger in this save, because the roster file does not store a real rookie year.</p></div></section>
+      ${leaderTable("Passing yards", topStat(rows, "passYds"), "passYds", "Pass yds")}
+      ${leaderTable("Rushing yards", topStat(rows, "rushYds"), "rushYds", "Rush yds")}
+      ${leaderTable("Receiving yards", topStat(rows, "recYds"), "recYds", "Rec yds")}
+      ${leaderTable("Passing touchdowns", topStat(rows, "passTd"), "passTd", "Pass TD")}
+      <section class="panel"><div class="panel-h"><strong>Record book</strong><span class="help">Simulated</span></div><div class="panel-b">
+        <p>Best current mark: ${awards.mvp ? esc(awards.mvp.name) + " leads the simulated production board." : "Play a week to open the record book."}</p>
+        ${(state.seasonHistory || []).map((row) => `<p>${row.year}: ${(row.leaders && row.leaders[0]) ? esc(row.leaders[0].name) : "—"} led the archived simulated yardage list.</p>`).join("")}
+      </div></section>
+    </div>`;
+  }
+
+  function renderHistoryHTML() {
+    const rows = (state.seasonHistory || []).slice().reverse();
+    if (!rows.length) return `<p class="help">No archived seasons yet. Finish a season to store the champion, standings, and leaders. Simulated AFA history.</p>`;
+    return rows.map((row) => {
+      const champ = row.champion && teamById(row.champion);
+      const recs = row.records || {};
+      const ordered = TEAMS.slice().sort((a, b) => ((recs[b.id] && recs[b.id].w) || 0) - ((recs[a.id] && recs[a.id].w) || 0)).slice(0, 8);
+      return `<section class="panel"><div class="panel-h"><strong>${row.year} season</strong><span class="help">Simulated</span></div><div class="panel-b">
+        <p>Champion: ${champ ? esc(displayName(champ)) : "—"}</p>
+        <p>Standings leaders: ${ordered.map((t) => esc(t.abbr) + " " + ((recs[t.id] && recs[t.id].w) || 0) + "-" + ((recs[t.id] && recs[t.id].l) || 0)).join(" · ")}</p>
+        <p>Stat leaders: ${(row.leaders || []).slice(0, 5).map((p) => esc(p.name)).join(", ") || "—"}</p>
+      </div></section>`;
+    }).join("");
+  }
+
+  function renderPlayoffPageHTML() {
+    const po = state.playoffs;
+    if (!po || po.year !== state.seasonYear) {
+      return `<p class="help">The playoff bracket opens after the simulated regular season. No bracket is stored for ${state.seasonYear} yet.</p>`;
+    }
+    const gLine = (g) => {
+      if (!g) return "";
+      const h = teamById(g.home), a = teamById(g.away);
+      return `<div class="bracket-game"><span>${a ? esc(a.abbr) : "?"} ${g.as != null ? g.as : ""}</span><span>${h ? esc(h.abbr) : "?"} ${g.hs != null ? g.hs : ""}</span><b>${g.winner && teamById(g.winner) ? esc(teamById(g.winner).abbr) : "—"}</b></div>`;
+    };
+    const champ = po.championship && po.championship.winner && teamById(po.championship.winner);
+    const trophy = champ ? `<section class="trophy-moment"><p class="eyebrow">Simulated AFA champion</p><h2>${esc(displayName(champ))}</h2><p>The ${state.seasonYear} title is decided. This trophy moment is simulated franchise history.</p></section>` : "";
+    return `${trophy}<div class="bracket-grid">${["Eastern", "Western"].map((conf) => {
+      const c = po.conferences[conf] || {};
+      return `<section class="panel"><div class="panel-h"><strong>${conf}</strong></div><div class="panel-b">
+        <p class="help">Wild card</p>${(c.wildcard || []).map(gLine).join("")}
+        <p class="help">Divisional</p>${(c.divisional || []).map(gLine).join("")}
+        <p class="help">Conference</p>${gLine(c.conference)}
+      </div></section>`;
+    }).join("")}<section class="panel"><div class="panel-h"><strong>AFA Championship</strong></div><div class="panel-b">${gLine(po.championship)}</div></section></div>`;
+  }
+
+  function noteWeekStorylines() {
+    const playedWeek = state.seasonDone ? SEASON_WEEKS : Math.max(1, (Number(state.week) || 1) - 1);
+    const week = (state.schedule && state.schedule[playedWeek - 1]) || [];
+    state.leagueNews = state.leagueNews || [];
+    week.forEach((g) => {
+      if (!g || !g.played) return;
+      const home = teamById(g.home), away = teamById(g.away);
+      if (!home || !away) return;
+      const margin = Math.abs((g.hs || 0) - (g.as || 0));
+      if (margin >= 17) {
+        const winner = g.hs > g.as ? home : away;
+        state.leagueNews.unshift({ tag: "Simulated AFA", text: displayName(winner) + " won by " + margin + " in a simulated AFA game." });
+      }
+      (g.injuries || []).slice(0, 1).forEach((inj) => {
+        const p = playerById(inj.playerId || inj.id);
+        if (p) state.leagueNews.unshift({ tag: "Simulated AFA", text: p.name + " left a simulated AFA game hurt" + (inj.gamesOut ? " and is expected to miss " + inj.gamesOut + " weeks" : "") + "." });
+      });
+    });
+    state.leagueNews = state.leagueNews.slice(0, 40);
   }
 
   function renderCultureHTML(team) {
