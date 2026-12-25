@@ -64,6 +64,12 @@ check(app.includes("clubRecordLabel") && app.includes("Week ") && app.includes("
 check(app.includes("keyPlayersFor") && app.includes("Open roster"), "team peek does not list key players");
 check(app.includes("renderInjuryReportHTML") && app.includes("renderLeadersHTML") && app.includes("renderHistoryHTML") && app.includes("renderPlayoffPageHTML") && app.includes("renderClubPageHTML"), "league pages are missing");
 check(app.includes("noteWeekStorylines") && app.includes("Simulated AFA"), "simulated storylines are not written from save events");
+check(app.includes("renderDevelopmentHTML") && app.includes("renderContractsHTML") && app.includes("renderDraftBoardHTML") && app.includes("renderMoraleHTML") && app.includes("renderOffseasonHTML"), "franchise desk pages are missing");
+check(app.includes("Breakout watch") && app.includes("data-train") && app.includes("Dead money"), "development or cap desk is incomplete");
+check(app.includes("moraleNudge") && app.includes("clubMorale"), "morale does not affect simulated club power");
+check(app.includes("offseasonStageBody") && app.includes("AFA_OFFSEASON_STAGES"), "offseason stages are not wired to the editable config");
+const stages = fs.readFileSync(root + "js/offseason-stages.js", "utf8");
+check(stages.includes("Season review") && stages.includes("Preseason") && stages.includes("Tuck"), "offseason stage config is missing");
 
 if (failures.length) {
   console.error("FAILED " + failures.length);

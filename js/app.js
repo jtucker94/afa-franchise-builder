@@ -64,7 +64,7 @@
 
   function freshState() {
     return {
-      version: "0.1.50",
+      version: "0.1.51",
       phase: "menu",
       mode: null,
       userTeamId: null,
@@ -228,7 +228,7 @@
     });
     return AFADraft.clashesWithAny(p, owned);
   }
-  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.50";
+  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.51";
   function save() {
     try {
       enforceUniquePlayers();
@@ -291,7 +291,7 @@
         return false;
       }
       const ver = savedState.version || parsed.version;
-      if (![APP_VERSION,"0.1.50","0.1.49","0.1.48","0.1.47","0.1.46","0.1.45","0.1.44","0.1.43","0.1.42","0.1.41","0.1.40","0.1.39","0.1.38","0.1.37","0.1.36","0.1.35","0.1.34","0.1.33","0.1.32","0.1.31","0.1.30","0.1.29","0.1.28","0.1.27","0.1.26","0.1.25","0.1.24","0.1.23","0.1.22","0.1.21","0.1.20","0.1.19","0.1.17","0.1.16","0.1.15","0.1.14","0.1.13","0.1.12","0.1.11","0.1.10","0.1.9","0.1.8","0.1.7","0.1.6","0.1.5","0.1.4","0.1.3","0.1.2","0.1.1","0.1"].includes(ver)) return false;
+      if (![APP_VERSION,"0.1.51","0.1.50","0.1.49","0.1.48","0.1.47","0.1.46","0.1.45","0.1.44","0.1.43","0.1.42","0.1.41","0.1.40","0.1.39","0.1.38","0.1.37","0.1.36","0.1.35","0.1.34","0.1.33","0.1.32","0.1.31","0.1.30","0.1.29","0.1.28","0.1.27","0.1.26","0.1.25","0.1.24","0.1.23","0.1.22","0.1.21","0.1.20","0.1.19","0.1.17","0.1.16","0.1.15","0.1.14","0.1.13","0.1.12","0.1.11","0.1.10","0.1.9","0.1.8","0.1.7","0.1.6","0.1.5","0.1.4","0.1.3","0.1.2","0.1.1","0.1"].includes(ver)) return false;
       state = Object.assign(freshState(), savedState);
       state.version = APP_VERSION;
       try { normalizeDraftLabels(); } catch (e) { console.warn("draft label migrate", e); }
@@ -304,6 +304,9 @@
       if (!state.philosophy) state.philosophy = {};
       if (!state.chemistry) state.chemistry = {};
       if (!state.gamePlans) state.gamePlans = {};
+      if (!state.trainingFocus) state.trainingFocus = {};
+      if (!state.morale) state.morale = {};
+      if (!state.offseason) state.offseason = { stage: 0 };
       if (state.gradingNorms && window.AFAGrading) {
         try { window.AFAGrading.importNorms(state.gradingNorms); } catch (e) {}
       }
@@ -2549,7 +2552,22 @@
   function teamChemistry(teamId) {
     if (!state.chemistry) state.chemistry = {};
     if (!state.chemistry[teamId] && window.AFAGameDay) state.chemistry[teamId] = AFAGameDay.defaultChemistry();
-    return state.chemistry[teamId] || (window.AFAGameDay && AFAGameDay.defaultChemistry()) || null;
+    const base = state.chemistry[teamId] || (window.AFAGameDay && AFAGameDay.defaultChemistry()) || null;
+    if (!base) return null;
+    const chem = Object.assign({}, base);
+    const nudge = Math.round((clubMorale(teamId) - 60) / 12);
+    chem.continuity = Math.max(30, Math.min(85, (Number(chem.continuity) || 55) + nudge));
+    return chem;
+  }
+  function clubMorale(teamId) {
+    if (!state.morale) state.morale = {};
+    if (state.morale[teamId] == null) state.morale[teamId] = 60;
+    return state.morale[teamId];
+  }
+  function bumpMorale(teamId, delta) {
+    const next = Math.max(20, Math.min(95, clubMorale(teamId) + delta));
+    state.morale[teamId] = next;
+    return next;
   }
   function teamGamePlan(teamId) {
     if (!state.gamePlans) state.gamePlans = {};
@@ -3760,7 +3778,8 @@
       const coach = coachById(state.coachAssign[teamId]);
       bonus = coach ? (coach.ovr - 80) * 0.28 : 0;
     }
-    return avg * 0.68 + star * 0.28 + bonus;
+    const moraleNudge = (clubMorale(teamId) - 60) * 0.04;
+    return avg * 0.68 + star * 0.28 + bonus + moraleNudge;
   }
 
   function ensurePlayerSeasonStats(pid) {
@@ -4021,6 +4040,14 @@
       if (window.AFABridge && window.AFABridge.hooks) window.AFABridge.hooks.run("onGameSim", { game: g, result });
     } catch (e) {}
     applyGameProgression(g);
+    try {
+      bumpMorale(g.home, g.hs > g.as ? 3 : g.hs < g.as ? -3 : 0);
+      bumpMorale(g.away, g.as > g.hs ? 3 : g.as < g.hs ? -3 : 0);
+      (g.injuries || []).forEach((ev) => {
+        const tid = ev.team === "away" || ev.side === "away" ? g.away : g.home;
+        bumpMorale(tid, -1);
+      });
+    } catch (e) { console.warn("morale", e); }
     noteFranchiseGame(g);
   }
 
@@ -4045,6 +4072,17 @@
         // within 3 points of the season's Madden anchor.
         if (p.ovrBase != null && typeof p.ovr === "number") p.ovr = Math.max(p.ovrBase - 3, Math.min(p.ovrBase + 3, p.ovr));
       });
+      const focus = state.trainingFocus && state.trainingFocus[tid];
+      if (focus) {
+        const trainee = rosterOf(tid).find((p) => p.pos === focus && !p.onIR);
+        if (trainee && typeof trainee.ovr === "number") {
+          const before = trainee.ovr;
+          trainee.ovr = Math.min(99, trainee.ovr + 1);
+          if (trainee.ovrBase != null) trainee.ovr = Math.max(trainee.ovrBase - 3, Math.min(trainee.ovrBase + 3, trainee.ovr));
+          if (!trainee.progression) trainee.progression = [];
+          trainee.progression.push({ week: state.week, before: before, after: trainee.ovr, delta: trainee.ovr - before, reason: "Simulated training focus", simulated: true });
+        }
+      }
     });
   }
 
@@ -4334,6 +4372,11 @@
     else if (ui.hubTab === "leaders") body.innerHTML = renderLeadersHTML();
     else if (ui.hubTab === "history") body.innerHTML = renderHistoryHTML();
     else if (ui.hubTab === "playoffs") body.innerHTML = renderPlayoffPageHTML();
+    else if (ui.hubTab === "develop") body.innerHTML = renderDevelopmentHTML(vt);
+    else if (ui.hubTab === "morale") body.innerHTML = renderMoraleHTML(vt);
+    else if (ui.hubTab === "contracts") body.innerHTML = renderContractsHTML(vt);
+    else if (ui.hubTab === "draftboard") body.innerHTML = renderDraftBoardHTML(vt);
+    else if (ui.hubTab === "offseason") body.innerHTML = renderOffseasonHTML();
     else body.innerHTML = renderLeagueHomeHTML(vt);
 
     bindHubEvents();
@@ -4691,6 +4734,161 @@
       });
     });
     state.leagueNews = state.leagueNews.slice(0, 40);
+  }
+
+  function developmentWatch(p) {
+    const last = p.progression && p.progression[p.progression.length - 1];
+    const delta = last ? last.delta : 0;
+    const age = Number(p.age) || 26;
+    if (delta >= 1) return { delta: delta, tag: "Breakout watch" };
+    if (delta <= -1) return { delta: delta, tag: "Bust watch" };
+    return { delta: delta, tag: "Steady" };
+  }
+
+  function renderDevelopmentHTML(team) {
+    const focus = (state.trainingFocus && state.trainingFocus[team.id]) || "";
+    const rows = rosterOf(team.id).slice().sort((a, b) => (b.ovr || 0) - (a.ovr || 0)).slice(0, 16);
+    const watch = rows.map((p) => {
+      const look = developmentWatch(p);
+      const last = p.progression && p.progression[p.progression.length - 1];
+      return `<tr><td>${esc(p.name)}</td><td>${esc(p.pos)}</td><td>${p.age || "—"}</td><td>${p.ovr}</td><td>${look.delta > 0 ? "+" : ""}${look.delta || 0}</td><td>${esc(look.tag)}</td><td class="help">${last ? esc(last.reason || "Simulated") : "No weekly move yet"}</td></tr>`;
+    }).join("");
+    const positions = ["QB", "RB", "WR", "TE", "OT", "DE", "CB", "LB"];
+    return `<div class="desk-page">
+      <p class="help">Weekly progression is simulated from this save. Training focus nudges one healthy player at that position after a game. Ratings stay anchored to the sourced Madden number.</p>
+      <div class="train-grid">${positions.map((pos) => `<button type="button" class="btn btn-sm ${focus === pos ? "btn-primary" : ""}" data-train="${pos}">${pos}</button>`).join("")}</div>
+      <p class="help">Current focus: ${focus || "none"}.</p>
+      <div class="table-scroll"><table class="player-table"><thead><tr><th>Player</th><th>Pos</th><th>Age</th><th>OVR</th><th>Last move</th><th>Watch</th><th>Note</th></tr></thead><tbody>${watch}</tbody></table></div>
+    </div>`;
+  }
+
+  function renderMoraleHTML(team) {
+    const score = clubMorale(team.id);
+    const tone = score >= 70 ? "The room is loose." : score <= 45 ? "The room is tight." : "The room is steady.";
+    const chem = teamChemistry(team.id);
+    const power = Math.round(teamPower(team.id) * 10) / 10;
+    const effect = score >= 70 ? "High morale lifts simulated chemistry and club power." : score <= 45 ? "Low morale drags simulated chemistry and club power." : "Steady morale leaves simulated performance near the roster baseline.";
+    return `<div class="desk-page">
+      <p class="help">Locker-room morale is simulated. Wins lift it, losses and injuries lower it, and it changes the next simulated game.</p>
+      <section class="panel"><div class="panel-h"><strong>${esc(displayName(team))}</strong><span class="help">Simulated</span></div>
+      <div class="panel-b">
+        <p><b>${score}</b> / 95</p>
+        <p>${tone}</p>
+        <p>${effect}</p>
+        <p>Simulated continuity ${chem && chem.continuity != null ? chem.continuity : "—"} · club power ${power}</p>
+      </div></section>
+    </div>`;
+  }
+
+  function renderContractsHTML(team) {
+    const cap = state.salaryCap || AFA_CAP;
+    const hit = teamCapHit(team.id);
+    const dead = teamDead(team.id);
+    const windowState = window.AFATradeDesk ? AFATradeDesk.tradeWindow(state) : { label: "Trade window", detail: "" };
+    const rows = rosterOf(team.id).slice().sort((a, b) => ((b.contract && b.contract.capHit) || 0) - ((a.contract && a.contract.capHit) || 0)).slice(0, 16);
+    const offers = (state.tradeInbox || []).filter((row) => row && row.status === "pending");
+    const offerRows = offers.slice(0, 6).map((row) => {
+      const from = teamById(row.from);
+      const want = (row.want || []).map((id) => { const p = playerById(id); return p ? p.name : id; }).join(", ");
+      const send = (row.send || []).map((id) => { const p = playerById(id); return p ? p.name : id; }).join(", ");
+      return `<li><b>${esc(from ? displayName(from) : row.from)}</b> · ${esc(row.kind || "offer")} · ${esc(row.reason || "simulated need")}${want ? " · wants " + esc(want) : ""}${send ? " · offers " + esc(send) : ""}</li>`;
+    }).join("");
+    return `<div class="desk-page">
+      <p class="help">Cap hits, dead money, and trade offers are simulated AFA contracts, not real NFL deals.</p>
+      <section class="panel"><div class="panel-h"><strong>Salary cap</strong><span class="help">Simulated</span></div>
+      <div class="panel-b"><p>${formatMoney(hit)} used of ${formatMoney(cap)}. Room ${formatMoney(Math.max(0, cap - hit))}.</p>
+      <p>Dead money ${formatMoney(dead)}.</p>
+      <p>${esc(windowState.label)} ${esc(windowState.detail || "")}</p>
+      <p>AI trade offers waiting: ${offers.length}. Open Trade to answer them.</p>
+      <ul class="desk-offers">${offerRows || "<li>No AI offers waiting.</li>"}</ul>
+      <p><button type="button" class="btn" data-home-tab="trades">Open Trade</button></p></div></section>
+      <div class="table-scroll"><table class="player-table"><thead><tr><th>Player</th><th>Pos</th><th>Years</th><th>APY</th><th>Cap hit</th></tr></thead><tbody>
+        ${rows.map((p) => `<tr><td>${esc(p.name)}</td><td>${esc(p.pos)}</td><td>${(p.contract && p.contract.yearsRemaining) || "—"}</td><td>${formatMoney((p.contract && p.contract.apy) || 0)}</td><td>${formatMoney((p.contract && p.contract.capHit) || 0)}</td></tr>`).join("")}
+      </tbody></table></div>
+    </div>`;
+  }
+
+  function teamNeeds(teamId) {
+    return ["QB", "RB", "WR", "TE", "OT", "OG", "C", "DE", "DT", "LB", "CB", "S"].map((pos) => {
+      const group = rosterOf(teamId).filter((p) => p.pos === pos).slice().sort((a, b) => (b.ovr || 0) - (a.ovr || 0));
+      return { pos: pos, count: group.length, starter: group[0] ? (group[0].ovr || 0) : 0 };
+    }).filter((row) => row.count < 2 || row.starter < 78).sort((a, b) => a.starter - b.starter).slice(0, 5);
+  }
+
+  function renderDraftBoardHTML(team) {
+    const year = typeof collegeYear === "function" ? collegeYear() : (state.draftYear || 2027);
+    const policy = window.AFADraft ? AFADraft.classPolicy(year, collegePool()) : "real";
+    const pool = (typeof prospectsForYear === "function" ? prospectsForYear(year) : []).slice().sort((a, b) => (b.ovr || 0) - (a.ovr || 0));
+    const label = policy === "generated" ? "Simulated prospects. These are not real people." : (pool.length ? "Real " + year + " prospects from the league draft file." : "No draft class is loaded for " + year + ".");
+    const needs = teamNeeds(team.id);
+    const needSet = {};
+    needs.forEach((row) => { needSet[row.pos] = true; });
+    const mock = pool.slice(0, 12).map((p) => `<li>${esc(p.name)} · ${esc(p.pos)}${p.college ? " · " + esc(p.college) : ""} · ${p.ovr || "—"}${needSet[p.pos] ? " · need" : ""}</li>`).join("");
+    const needLine = needs.length ? needs.map((row) => row.pos + " (" + row.count + " on roster, starter " + (row.starter || "—") + ")").join("; ") : "No thin or low-rated position groups.";
+    return `<div class="desk-page">
+      <p class="help">${esc(label)} Mock order is a simulated board, not a real draft projection.</p>
+      <p>Team needs: ${esc(needLine)}</p>
+      <section class="panel"><div class="panel-h"><strong>Mock draft</strong><span class="help">${policy === "generated" ? "Simulated" : "From the draft file"}</span></div>
+      <div class="panel-b"><ol>${mock || "<li>No prospects on the board.</li>"}</ol>
+      <p class="help">Draft-day trades use the existing pick owners. Open Trade in the offseason to move a pick.</p>
+      <div class="btn-row">
+        <button type="button" class="btn" data-home-tab="college">College Scouting</button>
+        <button type="button" class="btn" data-home-tab="trades">Draft-day trades</button>
+      </div></div></section>
+    </div>`;
+  }
+
+  function offseasonStageBody(stageId, team) {
+    const rec = records()[team.id] || { w: 0, l: 0, t: 0 };
+    if (stageId === "review") {
+      return `<p>${esc(displayName(team))} finished ${rec.w}–${rec.l}${rec.t ? "–" + rec.t : ""} in simulated AFA games.</p>
+        <button type="button" class="btn" data-home-tab="history">Season history</button>`;
+    }
+    if (stageId === "staff") {
+      return `<p>Review the head coach and staff before the next carousel.</p>
+        <button type="button" class="btn" data-home-tab="dynasty">Open Dynasty</button>`;
+    }
+    if (stageId === "resign") {
+      const expiring = rosterOf(team.id).filter((p) => p.contract && (p.contract.yearsRemaining | 0) <= 1).slice(0, 8);
+      return `<p>Players with one year or less left on a simulated deal:</p>
+        <ul>${expiring.map((p) => `<li>${esc(p.name)} · ${esc(p.pos)} · ${formatMoney((p.contract && p.contract.capHit) || 0)}</li>`).join("") || "<li>No expiring deals on this roster.</li>"}</ul>
+        <button type="button" class="btn" data-home-tab="contracts">Contracts</button>`;
+    }
+    if (stageId === "fa") {
+      return `<p>Free agency uses real players already in the pool. Simulated AFA bids only.</p>
+        <button type="button" class="btn" data-home-tab="signings">Free Agency</button>`;
+    }
+    if (stageId === "scout") {
+      return `<p>Scout the loaded class. Real prospects stay labeled from the draft file. Generated classes are labeled simulated.</p>
+        <button type="button" class="btn" data-home-tab="draftboard">Draft board</button>
+        <button type="button" class="btn" data-home-tab="college">College Scouting</button>`;
+    }
+    if (stageId === "draft") {
+      return `<p>The AFA draft uses owned picks, including traded picks.</p>${collegeCtaHTML() || ""}
+        <button type="button" class="btn" data-home-tab="trades">Draft-day trades</button>`;
+    }
+    if (stageId === "camp") {
+      return `<p>Set a training focus before camp grades land.</p>
+        <button type="button" class="btn" data-home-tab="develop">Development</button>`;
+    }
+    return `<p>Preseason is the last stop before Week 1. Simulated results only.</p>
+      <button type="button" class="btn" data-home-tab="slate">Schedule</button>`;
+  }
+
+  function renderOffseasonHTML() {
+    const stages = window.AFA_OFFSEASON_STAGES || [];
+    if (!state.offseason) state.offseason = { stage: 0 };
+    const idx = Math.max(0, Math.min(Math.max(0, stages.length - 1), state.offseason.stage | 0));
+    const current = stages[idx];
+    const team = teamById(viewTeamId()) || TEAMS[0];
+    return `<div class="desk-page">
+      <p class="help">Draft stage list for Tuck to rename or reorder in js/offseason-stages.js. The offseason is the main draw once the season ends.</p>
+      <ol class="stage-list">${stages.map((stage, i) => `<li${i === idx ? " class=\"on\"" : ""}>${esc(stage.label)}${i < idx ? " · done" : i === idx ? " · current" : ""}</li>`).join("")}</ol>
+      <p>Current stage: <b>${current ? esc(current.label) : "—"}</b>${state.seasonDone ? "" : ". The regular season is still open."}</p>
+      <section class="panel"><div class="panel-h"><strong>${current ? esc(current.label) : "Offseason"}</strong><span class="help">Simulated</span></div>
+      <div class="panel-b">${current ? offseasonStageBody(current.id, team) : "<p>No stages are configured.</p>"}</div></section>
+      <button type="button" class="btn btn-primary" id="btn-offseason-next" ${!state.seasonDone || idx >= stages.length - 1 ? "disabled" : ""}>Advance stage</button>
+    </div>`;
   }
 
   function renderCultureHTML(team) {
@@ -5924,6 +6122,25 @@
   }
 
   function bindHubEvents() {
+    document.querySelectorAll("[data-train]").forEach((b) => {
+      b.onclick = () => {
+        const team = teamById(viewTeamId());
+        if (!team) return;
+        if (!state.trainingFocus) state.trainingFocus = {};
+        state.trainingFocus[team.id] = b.getAttribute("data-train");
+        save();
+        renderHub();
+      };
+    });
+    const nextStage = $("btn-offseason-next");
+    if (nextStage) nextStage.onclick = () => {
+      if (!state.seasonDone) { toast("Finish the season before advancing the offseason."); return; }
+      if (!state.offseason) state.offseason = { stage: 0 };
+      const stages = window.AFA_OFFSEASON_STAGES || [];
+      state.offseason.stage = Math.min(stages.length - 1, (state.offseason.stage | 0) + 1);
+      save();
+      renderHub();
+    };
     $("hub-team-select").onchange = () => {
       ui.viewTeamId = $("hub-team-select").value;
       if (ui.hubTab === "trades") ui.tradeLeft = ui.viewTeamId;

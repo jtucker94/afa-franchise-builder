@@ -31,44 +31,44 @@
       "seed": 1,
       "summary": {
         "QB": {
-          "min": 2,
-          "max": 6,
-          "avg": 3.19,
+          "min": 3,
+          "max": 3,
+          "avg": 3,
           "underStarter": 0,
           "underDepth": 0
         },
         "RB": {
-          "min": 1,
-          "max": 3,
-          "avg": 2.63,
+          "min": 4,
+          "max": 4,
+          "avg": 4,
           "underStarter": 0,
-          "underDepth": 9
+          "underDepth": 0
         },
         "WR": {
-          "min": 5,
-          "max": 12,
-          "avg": 7.47,
+          "min": 6,
+          "max": 7,
+          "avg": 6.97,
           "underStarter": 0,
           "underDepth": 0
         },
         "TE": {
-          "min": 2,
-          "max": 5,
-          "avg": 2.88,
+          "min": 3,
+          "max": 4,
+          "avg": 3.59,
           "underStarter": 0,
           "underDepth": 0
         },
         "OT": {
-          "min": 3,
-          "max": 7,
-          "avg": 4.47,
+          "min": 4,
+          "max": 4,
+          "avg": 4,
           "underStarter": 0,
           "underDepth": 0
         },
         "OG": {
           "min": 3,
-          "max": 4,
-          "avg": 3.25,
+          "max": 3,
+          "avg": 3,
           "underStarter": 0,
           "underDepth": 0
         },
@@ -81,38 +81,38 @@
         },
         "DE": {
           "min": 4,
-          "max": 6,
-          "avg": 4.38,
+          "max": 5,
+          "avg": 4.53,
           "underStarter": 0,
           "underDepth": 0
         },
         "DT": {
-          "min": 3,
-          "max": 9,
-          "avg": 5.41,
+          "min": 4,
+          "max": 4,
+          "avg": 4,
           "underStarter": 0,
           "underDepth": 0
         },
         "LB": {
-          "min": 5,
+          "min": 6,
           "max": 8,
-          "avg": 5.69,
+          "avg": 6.44,
           "underStarter": 0,
           "underDepth": 0
         },
         "CB": {
-          "min": 4,
-          "max": 11,
-          "avg": 7.25,
+          "min": 6,
+          "max": 6,
+          "avg": 6,
           "underStarter": 0,
           "underDepth": 0
         },
         "S": {
-          "min": 2,
-          "max": 3,
-          "avg": 2.97,
+          "min": 4,
+          "max": 5,
+          "avg": 4.03,
           "underStarter": 0,
-          "underDepth": 1
+          "underDepth": 0
         },
         "K": {
           "min": 1,
@@ -141,44 +141,44 @@
       "seed": 7,
       "summary": {
         "QB": {
-          "min": 2,
-          "max": 5,
-          "avg": 3.19,
+          "min": 3,
+          "max": 3,
+          "avg": 3,
           "underStarter": 0,
           "underDepth": 0
         },
         "RB": {
-          "min": 1,
-          "max": 3,
-          "avg": 2.63,
+          "min": 4,
+          "max": 4,
+          "avg": 4,
           "underStarter": 0,
-          "underDepth": 9
+          "underDepth": 0
         },
         "WR": {
-          "min": 5,
-          "max": 12,
-          "avg": 7.47,
+          "min": 7,
+          "max": 7,
+          "avg": 7,
           "underStarter": 0,
           "underDepth": 0
         },
         "TE": {
-          "min": 2,
-          "max": 5,
-          "avg": 2.88,
+          "min": 3,
+          "max": 4,
+          "avg": 3.5,
           "underStarter": 0,
           "underDepth": 0
         },
         "OT": {
-          "min": 3,
-          "max": 7,
-          "avg": 4.47,
+          "min": 4,
+          "max": 4,
+          "avg": 4,
           "underStarter": 0,
           "underDepth": 0
         },
         "OG": {
           "min": 3,
-          "max": 4,
-          "avg": 3.25,
+          "max": 3,
+          "avg": 3,
           "underStarter": 0,
           "underDepth": 0
         },
@@ -191,38 +191,38 @@
         },
         "DE": {
           "min": 4,
-          "max": 6,
-          "avg": 4.38,
+          "max": 5,
+          "avg": 4.53,
           "underStarter": 0,
           "underDepth": 0
         },
         "DT": {
-          "min": 3,
-          "max": 9,
-          "avg": 5.41,
+          "min": 4,
+          "max": 4,
+          "avg": 4,
           "underStarter": 0,
           "underDepth": 0
         },
         "LB": {
-          "min": 5,
+          "min": 6,
           "max": 8,
-          "avg": 5.69,
+          "avg": 6.44,
           "underStarter": 0,
           "underDepth": 0
         },
         "CB": {
-          "min": 5,
-          "max": 11,
-          "avg": 7.25,
+          "min": 6,
+          "max": 6,
+          "avg": 6,
           "underStarter": 0,
           "underDepth": 0
         },
         "S": {
-          "min": 2,
-          "max": 3,
-          "avg": 2.97,
+          "min": 4,
+          "max": 5,
+          "avg": 4.09,
           "underStarter": 0,
-          "underDepth": 1
+          "underDepth": 0
         },
         "K": {
           "min": 1,
@@ -251,44 +251,44 @@
       "seed": 42,
       "summary": {
         "QB": {
-          "min": 2,
-          "max": 5,
-          "avg": 3.19,
+          "min": 3,
+          "max": 3,
+          "avg": 3,
           "underStarter": 0,
           "underDepth": 0
         },
         "RB": {
-          "min": 1,
-          "max": 3,
-          "avg": 2.63,
+          "min": 4,
+          "max": 4,
+          "avg": 4,
           "underStarter": 0,
-          "underDepth": 9
+          "underDepth": 0
         },
         "WR": {
-          "min": 5,
-          "max": 12,
-          "avg": 7.47,
+          "min": 7,
+          "max": 7,
+          "avg": 7,
           "underStarter": 0,
           "underDepth": 0
         },
         "TE": {
-          "min": 2,
-          "max": 5,
-          "avg": 2.88,
+          "min": 3,
+          "max": 4,
+          "avg": 3.44,
           "underStarter": 0,
           "underDepth": 0
         },
         "OT": {
-          "min": 3,
-          "max": 6,
-          "avg": 4.47,
+          "min": 4,
+          "max": 4,
+          "avg": 4,
           "underStarter": 0,
           "underDepth": 0
         },
         "OG": {
           "min": 3,
-          "max": 4,
-          "avg": 3.25,
+          "max": 3,
+          "avg": 3,
           "underStarter": 0,
           "underDepth": 0
         },
@@ -302,37 +302,37 @@
         "DE": {
           "min": 4,
           "max": 5,
-          "avg": 4.38,
+          "avg": 4.53,
           "underStarter": 0,
           "underDepth": 0
         },
         "DT": {
-          "min": 3,
-          "max": 8,
-          "avg": 5.41,
+          "min": 4,
+          "max": 4,
+          "avg": 4,
           "underStarter": 0,
           "underDepth": 0
         },
         "LB": {
-          "min": 5,
+          "min": 6,
           "max": 8,
-          "avg": 5.69,
+          "avg": 6.53,
           "underStarter": 0,
           "underDepth": 0
         },
         "CB": {
-          "min": 4,
-          "max": 11,
-          "avg": 7.25,
+          "min": 6,
+          "max": 6,
+          "avg": 6,
           "underStarter": 0,
           "underDepth": 0
         },
         "S": {
-          "min": 2,
-          "max": 3,
-          "avg": 2.97,
+          "min": 4,
+          "max": 5,
+          "avg": 4.06,
           "underStarter": 0,
-          "underDepth": 1
+          "underDepth": 0
         },
         "K": {
           "min": 1,
@@ -361,44 +361,44 @@
       "seed": 2026,
       "summary": {
         "QB": {
-          "min": 2,
-          "max": 6,
-          "avg": 3.19,
+          "min": 3,
+          "max": 3,
+          "avg": 3,
           "underStarter": 0,
           "underDepth": 0
         },
         "RB": {
-          "min": 1,
-          "max": 3,
-          "avg": 2.63,
+          "min": 4,
+          "max": 4,
+          "avg": 4,
           "underStarter": 0,
-          "underDepth": 8
+          "underDepth": 0
         },
         "WR": {
-          "min": 5,
-          "max": 12,
-          "avg": 7.47,
+          "min": 7,
+          "max": 7,
+          "avg": 7,
           "underStarter": 0,
           "underDepth": 0
         },
         "TE": {
-          "min": 2,
-          "max": 5,
-          "avg": 2.88,
+          "min": 3,
+          "max": 4,
+          "avg": 3.53,
           "underStarter": 0,
           "underDepth": 0
         },
         "OT": {
-          "min": 3,
-          "max": 6,
-          "avg": 4.47,
+          "min": 4,
+          "max": 4,
+          "avg": 4,
           "underStarter": 0,
           "underDepth": 0
         },
         "OG": {
           "min": 3,
-          "max": 4,
-          "avg": 3.25,
+          "max": 3,
+          "avg": 3,
           "underStarter": 0,
           "underDepth": 0
         },
@@ -412,37 +412,37 @@
         "DE": {
           "min": 4,
           "max": 5,
-          "avg": 4.38,
+          "avg": 4.53,
           "underStarter": 0,
           "underDepth": 0
         },
         "DT": {
-          "min": 3,
-          "max": 8,
-          "avg": 5.41,
+          "min": 4,
+          "max": 4,
+          "avg": 4,
           "underStarter": 0,
           "underDepth": 0
         },
         "LB": {
-          "min": 5,
+          "min": 6,
           "max": 8,
-          "avg": 5.69,
+          "avg": 6.38,
           "underStarter": 0,
           "underDepth": 0
         },
         "CB": {
-          "min": 4,
-          "max": 11,
-          "avg": 7.25,
+          "min": 6,
+          "max": 6,
+          "avg": 6,
           "underStarter": 0,
           "underDepth": 0
         },
         "S": {
-          "min": 2,
-          "max": 3,
-          "avg": 2.97,
+          "min": 4,
+          "max": 5,
+          "avg": 4.13,
           "underStarter": 0,
-          "underDepth": 1
+          "underDepth": 0
         },
         "K": {
           "min": 1,

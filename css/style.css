@@ -1921,7 +1921,17 @@ body.save-cta-hover .save-fab:not(:hover):not(:focus-visible) {
 
 /* League Home (post-draft franchise hub) */
 .league-home { display: flex; flex-direction: column; gap: 16px; }
-.club-page, .injury-page, .leaders-page, .bracket-grid { padding-bottom: 96px; }
+.club-page, .injury-page, .leaders-page, .bracket-grid, .desk-page { padding-bottom: 140px; }
+@media (max-width: 899px) {
+  .desk-page { padding-bottom: 168px; }
+  .desk-page .player-table th:nth-child(7),
+  .desk-page .player-table td:nth-child(7) { display: none; }
+}
+.desk-page .train-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
+.desk-page .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.desk-page .desk-offers { margin: 8px 0 0; padding-left: 18px; }
+.desk-page .stage-list li.on { color: var(--gold-2, #f0d078); font-weight: 700; }
+.desk-page .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .club-hero { display:flex; gap:12px; align-items:center; padding:16px; border-radius:14px; color:#fff; margin-bottom:12px; }
 .trophy-moment { background:linear-gradient(135deg,#3a2a08,#8a6b22); color:#fff6d8; border-radius:14px; padding:16px; margin-bottom:12px; }
 .bracket-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; }
