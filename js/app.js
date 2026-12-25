@@ -64,7 +64,7 @@
 
   function freshState() {
     return {
-      version: "0.1.47",
+      version: "0.1.48",
       phase: "menu",
       mode: null,
       userTeamId: null,
@@ -228,7 +228,7 @@
     });
     return AFADraft.clashesWithAny(p, owned);
   }
-  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.47";
+  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.48";
   function save() {
     try {
       enforceUniquePlayers();
@@ -291,7 +291,7 @@
         return false;
       }
       const ver = savedState.version || parsed.version;
-      if (![APP_VERSION,"0.1.47","0.1.46","0.1.45","0.1.44","0.1.43","0.1.42","0.1.41","0.1.40","0.1.39","0.1.38","0.1.37","0.1.36","0.1.35","0.1.34","0.1.33","0.1.32","0.1.31","0.1.30","0.1.29","0.1.28","0.1.27","0.1.26","0.1.25","0.1.24","0.1.23","0.1.22","0.1.21","0.1.20","0.1.19","0.1.17","0.1.16","0.1.15","0.1.14","0.1.13","0.1.12","0.1.11","0.1.10","0.1.9","0.1.8","0.1.7","0.1.6","0.1.5","0.1.4","0.1.3","0.1.2","0.1.1","0.1"].includes(ver)) return false;
+      if (![APP_VERSION,"0.1.48","0.1.47","0.1.46","0.1.45","0.1.44","0.1.43","0.1.42","0.1.41","0.1.40","0.1.39","0.1.38","0.1.37","0.1.36","0.1.35","0.1.34","0.1.33","0.1.32","0.1.31","0.1.30","0.1.29","0.1.28","0.1.27","0.1.26","0.1.25","0.1.24","0.1.23","0.1.22","0.1.21","0.1.20","0.1.19","0.1.17","0.1.16","0.1.15","0.1.14","0.1.13","0.1.12","0.1.11","0.1.10","0.1.9","0.1.8","0.1.7","0.1.6","0.1.5","0.1.4","0.1.3","0.1.2","0.1.1","0.1"].includes(ver)) return false;
       state = Object.assign(freshState(), savedState);
       state.version = APP_VERSION;
       try { normalizeDraftLabels(); } catch (e) { console.warn("draft label migrate", e); }
@@ -3831,19 +3831,32 @@
         homeWinPct: gp ? (hr.w + hr.t / 2) / gp : 0.5,
         injuries: opts.injuries != null ? opts.injuries : true,
         timeline: wantTimeline,
-        playoff: isPlayoff
+        playoff: isPlayoff,
+        coachSide: state.userTeamId === g.home ? "home" : state.userTeamId === g.away ? "away" : null,
+        fourthDefault: g.coachCalls && g.coachCalls.fourthDefault,
+        patDefault: g.coachCalls && g.coachCalls.patDefault,
+        timeoutBudget: g.coachCalls && g.coachCalls.timeouts ? Object.keys(g.coachCalls.timeouts).length : 0
       });
     } catch (e) {
       console.warn("AFAGameDay failed, legacy fallback", e);
       return legacySimGame(g);
     }
+    applyGameResult(g, result, { injuries: opts.injuries, playoff: isPlayoff, timeline: wantTimeline });
+  }
+
+  function applyGameResult(g, result, opts) {
+    opts = opts || {};
+    const isUserGame = !!(state.userTeamId && (g.home === state.userTeamId || g.away === state.userTeamId));
+    const wantTimeline = opts.timeline != null ? opts.timeline : (isUserGame && ui.replayView !== "off");
+    const isPlayoff = !!(g.playoff || opts.playoff);
     g.hs = result.score.home;
     g.as = result.score.away;
     g.played = true;
+    g.live = false;
     g.pbp = result.plays;
     g.box = result.boxScore;
     g.attribution = result.attribution;
-    g.timeline = result.timeline;
+    g.timeline = result.timeline || (window.AFAGameDay && AFAGameDay.buildTimeline ? AFAGameDay.buildTimeline(result) : null);
     g.injuries = result.injuries;
     g.stadium = result.stadium;
     g.totals = result.totals;
@@ -3851,7 +3864,7 @@
     try { g.playLog = buildPlayLog(result, g); } catch (e) { g.playLog = null; }
     // Full play lists run ~2 MB a game. Keep one in memory (your latest game) so a
     // phone does not hold hundreds of MB after a few simulated weeks.
-    if (isUserGame) {
+    if (isUserGame || wantTimeline) {
       if (state.lastWatchedGame && state.lastWatchedGame !== g) { state.lastWatchedGame.pbp = null; }
       state.lastWatchedGame = g;
     } else {
@@ -4091,6 +4104,7 @@
     while (!state.seasonDone && state.week <= plan.stopWeek && guard < 20) {
       const week = state.schedule[state.week - 1];
       if (!week) break;
+      if (liveWatch) finishLiveWithStaff();
       week.forEach((g) => { if (!g.played) simGame(g); });
       if (state.week >= SEASON_WEEKS) {
         state.seasonDone = true;
@@ -4111,6 +4125,7 @@
     if (state.seasonDone) { toast("Regular season is over."); return; }
     const week = state.schedule[state.week - 1];
     if (!week) return;
+    if (liveWatch) finishLiveWithStaff();
     week.forEach((g) => { if (!g.played) simGame(g); });
     if (state.week >= SEASON_WEEKS) {
       state.seasonDone = true;
@@ -4138,6 +4153,7 @@
         while (!state.seasonDone && n < chunk) {
           const week = state.schedule[state.week - 1];
           if (!week) { state.seasonDone = true; break; }
+          if (liveWatch) finishLiveWithStaff();
           week.forEach((g) => { if (!g.played) simGame(g); });
           if (state.week >= SEASON_WEEKS) {
             state.seasonDone = true;
@@ -4635,6 +4651,114 @@
     return `<div class="hub-dynasty">${AFADynasty.ui.dashboardHTML(fr, coach)}${interview}</div>`;
   }
 
+  function storeCoachCall(kind, value) {
+    const next = nextGameFor(state.userTeamId || viewTeamId());
+    if (!next || !next.game || next.game.played) { toast("That game is already final."); return; }
+    const g = next.game;
+    if (!g.coachCalls) g.coachCalls = { timeouts: {} };
+    if (kind === "fourth") g.coachCalls.fourthDefault = value;
+    else if (kind === "pat") g.coachCalls.patDefault = value;
+    else {
+      const side = state.userTeamId === g.home ? "home" : "away";
+      const n = Object.keys(g.coachCalls.timeouts || {}).length;
+      g.coachCalls.timeouts[n] = side;
+    }
+    save();
+    toast("Coaching call stored for the next simulated snap of that type.");
+    renderHub();
+  }
+
+  let liveWatch = null;
+
+  function coachSideForGame(g) {
+    const id = state.userTeamId || viewTeamId();
+    if (!g || !id) return null;
+    if (g.home === id) return "home";
+    if (g.away === id) return "away";
+    return null;
+  }
+
+  function syncLiveGameView(g, live) {
+    const home = teamById(g.home), away = teamById(g.away);
+    const sit = live.situation || {};
+    const shown = liveWatch && liveWatch.shown ? liveWatch.shown : 0;
+    const chunk = (live.plays || []).slice(shown);
+    g.live = !live.done;
+    g.hs = sit.homeScore || 0;
+    g.as = sit.awayScore || 0;
+    g.pbp = (live.plays || []).slice();
+    const plays = chunk.length ? chunk : g.pbp;
+    g.timeline = window.AFAGameDay && AFAGameDay.buildTimeline ? AFAGameDay.buildTimeline({
+      plays: plays,
+      home: { primary: home && home.primary, secondary: home && home.secondary },
+      away: { primary: away && away.primary, secondary: away && away.secondary }
+    }) : null;
+    if (liveWatch) liveWatch.shown = (live.plays || []).length;
+    state.lastWatchedGame = g;
+  }
+
+  function finishLiveWatch() {
+    if (!liveWatch || !liveWatch.live || !liveWatch.live.result) return null;
+    const g = liveWatch.game;
+    const result = liveWatch.live.result;
+    if (!result.timeline && window.AFAGameDay && AFAGameDay.buildTimeline) result.timeline = AFAGameDay.buildTimeline(result);
+    liveWatch = null;
+    applyGameResult(g, result, { injuries: true, timeline: true });
+    save();
+    return g;
+  }
+
+  function finishLiveWithStaff() {
+    if (!liveWatch) return null;
+    let guard = 0;
+    while (liveWatch && !liveWatch.live.done && guard++ < 120) {
+      if (liveWatch.live.pending) liveWatch.live.decide(null);
+      else liveWatch.live.advance();
+    }
+    return finishLiveWatch();
+  }
+
+  function startLiveWatch(g) {
+    if (!window.AFAGameDay || typeof AFAGameDay.createLiveGame !== "function") {
+      simGame(g, { timeline: true });
+      return g;
+    }
+    if (liveWatch && liveWatch.game === g) {
+      syncLiveGameView(g, liveWatch.live);
+      return g;
+    }
+    if (liveWatch) finishLiveWithStaff();
+    const homeSide = buildGameDaySide(g.home);
+    const awaySide = buildGameDaySide(g.away);
+    const rec = records();
+    const hr = rec[g.home] || { w: 0, l: 0, t: 0 };
+    const gp = hr.w + hr.l + hr.t;
+    const live = AFAGameDay.createLiveGame(homeSide, awaySide, {
+      seed: hashStr([g.home, g.away, state.week, state.seasonYear || 0, g.round || "", ""].join(":")),
+      week: state.week,
+      stadiumState: state.stadiums && state.stadiums[g.home],
+      rival: teamById(g.home).division === teamById(g.away).division,
+      stakes: g.playoff ? 0.85 : Math.min(1, state.week / SEASON_WEEKS),
+      homeWinPct: gp ? (hr.w + hr.t / 2) / gp : 0.5,
+      injuries: true,
+      coachSide: coachSideForGame(g),
+      fourthDefault: g.coachCalls && g.coachCalls.fourthDefault,
+      patDefault: g.coachCalls && g.coachCalls.patDefault
+    });
+    liveWatch = { game: g, live: live, shown: 0 };
+    if (live.done) return finishLiveWatch();
+    syncLiveGameView(g, live);
+    return g;
+  }
+
+  function decideLive(choice) {
+    if (!liveWatch || !liveWatch.live.pending) { toast("No coaching decision is waiting."); return; }
+    liveWatch.live.decide(choice);
+    if (liveWatch.live.done) finishLiveWatch();
+    else syncLiveGameView(liveWatch.game, liveWatch.live);
+    renderHub();
+  }
+
   function watchLiveGame(forceView) {
     const next = nextGameFor(state.userTeamId || viewTeamId());
     if (!next || !next.game) { toast("No upcoming game on the slate."); return null; }
@@ -4647,7 +4771,8 @@
     function timelineReady(tl) {
       return !!(tl && ((Array.isArray(tl) && tl.length) || (tl.events && tl.events.length)));
     }
-    if (!g.played) simGame(g, { timeline: view !== "off" });
+    if (!g.played && coachSideForGame(g) && view !== "off") startLiveWatch(g);
+    else if (!g.played) simGame(g, { timeline: view !== "off" });
     else if (!timelineReady(g.timeline) && view !== "off") {
       const shadow = { home: g.home, away: g.away, played: false, playoff: !!g.playoff };
       simGame(shadow, { timeline: true, injuries: false });
@@ -4692,7 +4817,7 @@
 
   function boxScoreTable(g) {
     const rows = g.statRows || [];
-    if (!rows.length) return `<p class="help">Simulated final: no player lines were stored for this game.</p>`;
+    if (!rows.length) return `<p class="help">${g && g.live ? "Box score fills in when this simulated game is final." : "Simulated final: no player lines were stored for this game."}</p>`;
     const cols = [["name", "Player"], ["pos", "Pos"], ["passYd", "Pass"], ["rushYd", "Rush"], ["recYd", "Rec"], ["td", "TD"]];
     const sorted = window.AFASort ? AFASort.sort(rows, "box-score", "td", "desc") : rows;
     const head = window.AFASort ? AFASort.head("box-score", cols) : "";
@@ -4736,6 +4861,95 @@
     renderHub();
   }
 
+  function scorebugHTML(g) {
+    const home = teamById(g.home), away = teamById(g.away);
+    const last = (g.pbp && g.pbp.length) ? g.pbp[g.pbp.length - 1] : null;
+    const sit = liveWatch && liveWatch.game === g ? (liveWatch.live.situation || {}) : {};
+    const quarter = sit.quarter || (last && last.quarter) || 1;
+    const clock = sit.clock != null ? sit.clock : (last && last.clockAfter != null ? last.clockAfter : 900);
+    const down = sit.down || (last && last.down) || 1;
+    const dist = sit.distance || (last && last.distance) || 10;
+    const ball = sit.yardline != null ? sit.yardline : (last && last.postYardline != null ? last.postYardline : 25);
+    const possSide = sit.possession || (last && last.side) || "home";
+    const poss = possSide === "away" ? away : home;
+    const toH = last && last.timeoutsHome != null ? last.timeoutsHome : 3;
+    const toA = last && last.timeoutsAway != null ? last.timeoutsAway : 3;
+    const clockTxt = window.AFAGameDay && AFAGameDay.clockFmt ? AFAGameDay.clockFmt(clock || 0) : String(clock);
+    return `<div class="gd-scorebug" id="gd-live-bug">
+      <div class="gd-side">${logoImg(away, "sm")}<span>${esc(away.abbr)}</span><b>${g.as || 0}</b><small>TO ${toA}</small></div>
+      <div class="gd-mid"><div>Q${quarter} · ${clockTxt}</div><div>${down}&amp;${dist} · ball ${ball} · <span class="poss">${esc(poss.abbr)} ball</span></div></div>
+      <div class="gd-side"><small>TO ${toH}</small><b>${g.hs || 0}</b><span>${esc(home.abbr)}</span>${logoImg(home, "sm")}</div>
+    </div>`;
+  }
+  function driveSummaryHTML(g) {
+    const plays = g.pbp || [];
+    if (!plays.length) return `<p class="help">Drive summaries appear after a watched or quick-simmed game.</p>`;
+    const drives = {};
+    plays.forEach((p) => {
+      if (!p || p.kind === "kickoff") return;
+      const id = p.driveId || 0;
+      if (!drives[id]) drives[id] = { side: p.side, plays: 0, yards: 0, result: "Drive" };
+      drives[id].plays += 1;
+      drives[id].yards += Number(p.yards) || 0;
+      if (p.touchdown) drives[id].result = "Touchdown";
+      else if (p.fg) drives[id].result = "Field goal";
+      else if (p.interception || p.fumble) drives[id].result = "Turnover";
+      else if (p.punt) drives[id].result = "Punt";
+    });
+    const rows = Object.keys(drives).slice(0, 16).map((id) => {
+      const d = drives[id];
+      const club = teamById(d.side === "home" ? g.home : g.away);
+      return `<li><b>${club ? club.abbr : d.side}</b> · ${d.plays} plays · ${d.yards} yds · ${d.result}</li>`;
+    }).join("");
+    return `<div class="drive-sum"><h4>Drive summaries <span class="sim-tag">Simulated</span></h4><ol>${rows}</ol></div>`;
+  }
+  function coachPanelHTML(team) {
+    if (liveWatch && liveWatch.live && !liveWatch.live.done) {
+      const pending = liveWatch.live.pending;
+      const sit = liveWatch.live.situation || {};
+      const label = pending && pending.label ? pending.label : ("Q" + (sit.quarter || 1));
+      let buttons = "";
+      if (pending && pending.kind === "fourth") {
+        buttons = `<button class="btn btn-sm btn-primary" data-live-fourth="go" type="button">Go for it</button>
+          <button class="btn btn-sm" data-live-fourth="punt" type="button">Punt</button>
+          <button class="btn btn-sm" data-live-fourth="fg" type="button">Field goal</button>`;
+      } else if (pending && pending.kind === "pat") {
+        buttons = `<button class="btn btn-sm btn-primary" data-live-pat="kick" type="button">Kick PAT</button>
+          <button class="btn btn-sm" data-live-pat="two" type="button">Try 2</button>`;
+      } else {
+        buttons = `<button class="btn btn-sm" data-live-continue type="button">Continue</button>`;
+      }
+      return `<section class="panel coach-calls live-coach"><div class="panel-h"><strong>On the sideline</strong><span class="help">Simulated</span></div>
+        <div class="panel-b">
+          <p class="help">${esc(label)} · ${pending ? (pending.kind === "pat" ? "Touchdown. Choose the try." : "Fourth down. Choose the call.") : "Game in progress."}</p>
+          <div class="btn-row">${buttons}
+            <button class="btn btn-sm" data-live-timeout type="button">Timeout</button>
+            <button class="btn btn-sm" data-live-spike type="button">Spike</button>
+            <button class="btn btn-sm" data-live-kneel type="button">Kneel</button>
+          </div>
+        </div></section>`;
+    }
+    const next = nextGameFor(state.userTeamId || team.id);
+    const g = next && next.game;
+    if (!g || g.played) return `<p class="help">Coaching calls unlock on your next unplayed game.</p>`;
+    return `<section class="panel coach-calls"><div class="panel-h"><strong>Coach the next game</strong><span class="help">Simulated</span></div>
+      <div class="panel-b btn-row">
+        <button class="btn btn-sm" data-coach-fourth="go" type="button">4th: Go</button>
+        <button class="btn btn-sm" data-coach-fourth="punt" type="button">4th: Punt</button>
+        <button class="btn btn-sm" data-coach-fourth="fg" type="button">4th: Field goal</button>
+        <button class="btn btn-sm" data-coach-pat="kick" type="button">PAT kick</button>
+        <button class="btn btn-sm" data-coach-pat="two" type="button">Try 2</button>
+        <button class="btn btn-sm" data-coach-timeout type="button">Call timeout</button>
+      </div>
+      <p class="help" id="coach-call-status">${coachStatusText(g)}</p></section>`;
+  }
+  function coachStatusText(g) {
+    const c = g && g.coachCalls;
+    if (!c) return "No coaching calls stored. The staff will use its normal plan.";
+    const tos = c.timeouts ? Object.keys(c.timeouts).length : 0;
+    return "Stored calls: 4th " + (c.fourthDefault || "staff") + ", try " + (c.patDefault || "kick") + ", timeouts " + tos + ". Simulated.";
+  }
+
   function renderGameDayHTML(team) {
     if (!window.AFAGameDay) return `<p class="help">Game day isn't available right now.</p>`;
     const settings = AFAGameDay.getSettings ? AFAGameDay.getSettings() : { replayView: ui.replayView || "aerial" };
@@ -4748,21 +4962,25 @@
       <button class="btn btn-sm" id="btn-watch-all-views">Prep all views</button>
     </div>`;
     let body = `<div class="madden-head"><h2>Game Day</h2>${toggle}</div>
+      <div class="btn-row" style="margin:8px 0">
+        <button class="btn btn-primary" id="btn-watch-pbp" type="button">Watch play-by-play</button>
+        <button class="btn" id="btn-quick-sim" type="button">Quick sim</button>
+      </div>
+      ${coachPanelHTML(team)}
       ${textDriveHTML(team)}
-      <p class="help">Use <strong>Watch next slate game</strong> for a live timeline. Toggle aerial / sideline / suite / off. The text drive is a simulated AFA broadcast, not a real game.</p>
+      <p class="help">Watch play-by-play on the pixel field, or quick-sim the result. Coaching calls apply to your next unplayed game. Simulated AFA broadcast, not a real game.</p>
       <div id="gamedayMount"></div>`;
-    if (g && g.timeline && (g.timeline.events || g.timeline).length && ui.replayView !== "off") {
-      body += `<div class="panel" style="margin-top:12px"><div class="panel-h"><strong>Last watched · ${displayName(teamById(g.home))} ${g.hs}–${g.as} ${displayName(teamById(g.away))}</strong> · ${ui.replayView}</div>
-        <div class="panel-b"><canvas id="gameday-replay" width="960" height="540" style="width:100%;background:#0a1a10;border-radius:8px"></canvas>${playLogHtml(g)}</div></div>`;
-    } else if (g) {
-      body += `<div class="panel" style="margin-top:12px"><div class="panel-b">
-        <strong>${displayName(teamById(g.home))} ${g.hs}–${g.as} ${displayName(teamById(g.away))}</strong>
-        <p class="help">Simulated AFA result. ${ui.replayView === "off" ? "Replay is off, so this is the box score only." : "No timeline yet. Watch the next slate game for the play-by-play."}</p>
-        ${boxScoreTable(g)}
-        ${playLogHtml(g)}
-      </div></div>`;
+    if (g) {
+      body += `<div class="panel gd-watch" style="margin-top:12px"><div class="panel-h"><strong>${displayName(teamById(g.home))} ${g.hs}–${g.as} ${displayName(teamById(g.away))}</strong><span class="help">Simulated</span></div>
+        <div class="panel-b">
+          ${scorebugHTML(g)}
+          ${g.timeline && (g.timeline.events || g.timeline).length && ui.replayView !== "off" ? `<div class="gd-field-wrap"><canvas id="gameday-replay" width="960" height="420"></canvas></div>` : `<p class="help">Quick sim stores the box score. Watch play-by-play to draw the field.</p>`}
+          ${driveSummaryHTML(g)}
+          ${boxScoreTable(g)}
+          ${playLogHtml(g)}
+        </div></div>`;
     } else {
-      body += `<p class="help">Click <strong>Watch next slate game</strong> to sim your upcoming matchup with a full timeline.</p>`;
+      body += `<p class="help">Watch play-by-play or quick-sim your upcoming matchup.</p>`;
     }
     // philosophy / chemistry editors (lightweight)
     const phil = teamPhilosophy(team.id) || { offense: {}, defense: {} };
@@ -5464,6 +5682,60 @@
     }
     const wn = $("btn-watch-next");
     if (wn) wn.onclick = () => { watchLiveGame(); ui.hubTab = "gameday"; renderHub(); };
+    const wpbp = $("btn-watch-pbp");
+    if (wpbp) wpbp.onclick = () => { watchLiveGame("aerial"); ui.hubTab = "gameday"; renderHub(); };
+    const qsim = $("btn-quick-sim");
+    if (qsim) qsim.onclick = () => {
+      const next = nextGameFor(state.userTeamId || viewTeamId());
+      if (!next || !next.game) { toast("No upcoming game on the slate."); return; }
+      if (liveWatch && liveWatch.game === next.game) finishLiveWithStaff();
+      else if (!next.game.played) simGame(next.game, { timeline: false });
+      state.lastWatchedGame = next.game;
+      ui.replayView = "off";
+      save();
+      ui.hubTab = "gameday";
+      renderHub();
+    };
+    document.querySelectorAll("[data-live-fourth]").forEach((b) => {
+      b.onclick = () => decideLive(b.getAttribute("data-live-fourth"));
+    });
+    document.querySelectorAll("[data-live-pat]").forEach((b) => {
+      b.onclick = () => decideLive(b.getAttribute("data-live-pat"));
+    });
+    const liveGo = document.querySelector("[data-live-continue]");
+    if (liveGo) liveGo.onclick = () => {
+      if (!liveWatch) return;
+      liveWatch.live.advance();
+      if (liveWatch.live.done) finishLiveWatch();
+      else syncLiveGameView(liveWatch.game, liveWatch.live);
+      renderHub();
+    };
+    const liveTo = document.querySelector("[data-live-timeout]");
+    if (liveTo) liveTo.onclick = () => {
+      if (!liveWatch) return;
+      liveWatch.live.callTimeout();
+      toast("Timeout called. The clock stops on the next snap.");
+    };
+    const liveSpike = document.querySelector("[data-live-spike]");
+    if (liveSpike) liveSpike.onclick = () => {
+      if (!liveWatch) return;
+      liveWatch.live.callSpike();
+      toast("Spike set for your next snap.");
+    };
+    const liveKneel = document.querySelector("[data-live-kneel]");
+    if (liveKneel) liveKneel.onclick = () => {
+      if (!liveWatch) return;
+      liveWatch.live.callKneel();
+      toast("Kneel set for your next snap.");
+    };
+    document.querySelectorAll("[data-coach-fourth]").forEach((b) => {
+      b.onclick = () => storeCoachCall("fourth", b.getAttribute("data-coach-fourth"));
+    });
+    document.querySelectorAll("[data-coach-pat]").forEach((b) => {
+      b.onclick = () => storeCoachCall("pat", b.getAttribute("data-coach-pat"));
+    });
+    const cto = document.querySelector("[data-coach-timeout]");
+    if (cto) cto.onclick = () => storeCoachCall("timeout", state.userTeamId);
     const wa = $("btn-watch-all-views");
     if (wa) wa.onclick = () => {
       const g = watchLiveGame("aerial");
@@ -5534,7 +5806,21 @@
       if (canvas && g && g.timeline && ui.replayView !== "off" && AFAGameDay.replay) {
         try {
           const player = AFAGameDay.replay.createReplay(canvas, g.timeline, { view: ui.replayView });
+          player.on("time", (e) => {
+            const hud = AFAGameDay.replay.hudState(g.timeline, e.t);
+            const bug = $("gd-live-bug");
+            if (!hud || !bug) return;
+            const home = teamById(g.home), away = teamById(g.away);
+            const poss = hud.possession === "away" ? away : home;
+            bug.innerHTML = `<div class="gd-side">${logoImg(away, "sm")}<span>${esc(away.abbr)}</span><b>${hud.awayScore}</b><small>TO ${hud.timeoutsAway}</small></div>
+              <div class="gd-mid"><div>Q${hud.quarter} · ${AFAGameDay.clockFmt(hud.clock || 0)}</div>
+              <div>${hud.down}&amp;${hud.distance} · ball ${hud.ballSpot} · <span class="poss">${esc(poss.abbr)} ball</span></div></div>
+              <div class="gd-side"><small>TO ${hud.timeoutsHome}</small><b>${hud.homeScore}</b><span>${esc(home.abbr)}</span>${logoImg(home, "sm")}</div>`;
+          });
           player.start();
+          if (liveWatch && liveWatch.live && liveWatch.live.pending) {
+            player.on("end", () => { try { player.pause(); } catch (e) {} });
+          }
           window._gdReplay = player;
         } catch (e) { console.warn("replay", e); }
       }
