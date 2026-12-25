@@ -70,6 +70,15 @@ check(app.includes("moraleNudge") && app.includes("clubMorale"), "morale does no
 check(app.includes("offseasonStageBody") && app.includes("AFA_OFFSEASON_STAGES"), "offseason stages are not wired to the editable config");
 const stages = fs.readFileSync(root + "js/offseason-stages.js", "utf8");
 check(stages.includes("Season review") && stages.includes("Preseason") && stages.includes("Tuck"), "offseason stage config is missing");
+check(app.includes("homeMapHTML") && app.includes("data-map-team") && app.includes("AFA_TEAM_CITIES"), "home map is missing");
+check(app.includes("switchSaveSlot") && app.includes("backupCurrentSlot") && app.includes('STORAGE + "-slot-"'), "save slots or backup restore are missing");
+check(app.includes("ageCurveHTML") && app.includes("No new real-world ratings were invented"), "progression model is not labeled");
+const cities = fs.readFileSync(root + "js/team-cities.js", "utf8");
+check(cities.includes("Providence") && cities.includes("Anchorage") && cities.includes("lat:"), "real city coordinates are missing");
+const feedback = fs.readFileSync(root + "js/feedback.js", "utf8");
+check(feedback.includes("prefers-reduced-motion") && feedback.includes("data-mute-toggle"), "mute or reduced-motion support is missing");
+check(app.includes('state.phase === "hub" || state.seasonStarted'), "saving from the menu can hide Continue on a live league");
+check(app.includes("usa-map") && app.includes("bestDist"), "map taps do not pick the nearest club pin");
 
 if (failures.length) {
   console.error("FAILED " + failures.length);

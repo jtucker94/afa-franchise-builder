@@ -1,6 +1,24 @@
 /* GM Franchise Builder — AFA prototype v0.1 */
 (function () {
   const STORAGE = "afa-gm-franchise-builder-v029";
+  const SLOT_ACTIVE = STORAGE + "-active-slot";
+  const SLOT_COUNT = 3;
+  let activeSlot = 1;
+  function slotKey(slot) {
+    const n = Math.max(1, Math.min(SLOT_COUNT, slot | 0));
+    return n === 1 ? STORAGE : STORAGE + "-slot-" + n;
+  }
+  function readActiveSlot() {
+    try {
+      const n = Number(localStorage.getItem(SLOT_ACTIVE) || 1);
+      activeSlot = n >= 1 && n <= SLOT_COUNT ? n : 1;
+    } catch (e) { activeSlot = 1; }
+    return activeSlot;
+  }
+  function writeActiveSlot(slot) {
+    activeSlot = Math.max(1, Math.min(SLOT_COUNT, slot | 0));
+    try { localStorage.setItem(SLOT_ACTIVE, String(activeSlot)); } catch (e) {}
+  }
   const SEASON_WEEKS = 18; // NFL: 17 games + 1 bye
   const GAMES_PER_TEAM = 17;
   const BYE_WEEK_MIN = 5;
@@ -64,7 +82,7 @@
 
   function freshState() {
     return {
-      version: "0.1.51",
+      version: "0.1.52",
       phase: "menu",
       mode: null,
       userTeamId: null,
@@ -152,10 +170,17 @@
     if (!active || !active.id || active.id.indexOf("screen-") !== 0) return;
     const id = active.id.slice("screen-".length);
     if (!id || id === "boot" || id === "directory" || id === "scouting") return;
-    // Mid-draft: keep phase as draft even if you glanced at the menu
-    if (draftInProgress() && (id === "menu" || id === "mode" || id === "story")) {
-      state.phase = "draft";
-      return;
+    // Keep the league phase if you glanced at the menu. Saving from the menu
+    // must not turn a hub or draft save into a menu-only save.
+    if (id === "menu" || id === "mode" || id === "story") {
+      if (draftInProgress()) {
+        state.phase = "draft";
+        return;
+      }
+      if (state.phase === "hub" || state.seasonStarted) {
+        state.phase = "hub";
+        return;
+      }
     }
     state.phase = id;
   }
@@ -228,7 +253,7 @@
     });
     return AFADraft.clashesWithAny(p, owned);
   }
-  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.51";
+  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.52";
   function save() {
     try {
       enforceUniquePlayers();
@@ -261,7 +286,7 @@
         const lvl = levels[i];
         try {
           const raw = JSON.stringify(payload, function (k, v) { return lvl.call(this, k, v); });
-          localStorage.setItem(STORAGE, raw);
+          localStorage.setItem(slotKey(activeSlot), raw);
           saved = true;
           state.saveTrim = i;
         } catch (e) { lastErr = e; }
@@ -275,8 +300,9 @@
 
   function load() {
     try {
-      let raw = localStorage.getItem(STORAGE);
-      if (!raw) { for (const k of LEGACY_STORAGE) { raw = localStorage.getItem(k); if (raw) break; } }
+      readActiveSlot();
+      let raw = localStorage.getItem(slotKey(activeSlot));
+      if (!raw && activeSlot === 1) { for (const k of LEGACY_STORAGE) { raw = localStorage.getItem(k); if (raw) break; } }
       if (!raw) return false;
       const parsed = JSON.parse(raw);
       if (!parsed) return false;
@@ -291,7 +317,7 @@
         return false;
       }
       const ver = savedState.version || parsed.version;
-      if (![APP_VERSION,"0.1.51","0.1.50","0.1.49","0.1.48","0.1.47","0.1.46","0.1.45","0.1.44","0.1.43","0.1.42","0.1.41","0.1.40","0.1.39","0.1.38","0.1.37","0.1.36","0.1.35","0.1.34","0.1.33","0.1.32","0.1.31","0.1.30","0.1.29","0.1.28","0.1.27","0.1.26","0.1.25","0.1.24","0.1.23","0.1.22","0.1.21","0.1.20","0.1.19","0.1.17","0.1.16","0.1.15","0.1.14","0.1.13","0.1.12","0.1.11","0.1.10","0.1.9","0.1.8","0.1.7","0.1.6","0.1.5","0.1.4","0.1.3","0.1.2","0.1.1","0.1"].includes(ver)) return false;
+      if (![APP_VERSION,"0.1.52","0.1.51","0.1.50","0.1.49","0.1.48","0.1.47","0.1.46","0.1.45","0.1.44","0.1.43","0.1.42","0.1.41","0.1.40","0.1.39","0.1.38","0.1.37","0.1.36","0.1.35","0.1.34","0.1.33","0.1.32","0.1.31","0.1.30","0.1.29","0.1.28","0.1.27","0.1.26","0.1.25","0.1.24","0.1.23","0.1.22","0.1.21","0.1.20","0.1.19","0.1.17","0.1.16","0.1.15","0.1.14","0.1.13","0.1.12","0.1.11","0.1.10","0.1.9","0.1.8","0.1.7","0.1.6","0.1.5","0.1.4","0.1.3","0.1.2","0.1.1","0.1"].includes(ver)) return false;
       state = Object.assign(freshState(), savedState);
       state.version = APP_VERSION;
       try { normalizeDraftLabels(); } catch (e) { console.warn("draft label migrate", e); }
@@ -356,6 +382,7 @@
 
   function manualSave() {
     save();
+    if (window.AFAFeedback) AFAFeedback.tone(620, 0.07);
     const fab = $("btn-save-anywhere");
     if (fab) {
       fab.classList.remove("flash");
@@ -482,6 +509,9 @@
     ["boot","menu","mode","story","coaches","draft","hub","directory","scouting"].forEach((name) => {
       document.body.classList.toggle("screen-" + name + "-active", name === id);
     });
+    if (window.AFAFeedback) {
+      try { AFAFeedback.apply(); AFAFeedback.tone(480, 0.05); } catch (e) {}
+    }
     if (window.AFAMobileUnpinScout) { try { window.AFAMobileUnpinScout(); } catch (e) {} }
     if (window.AFAMobile && typeof window.AFAMobile.resetScreenScroll === "function") {
       try { window.AFAMobile.resetScreenScroll(id); } catch (_) {}
@@ -887,6 +917,85 @@
     if (window.AFAScouting) AFAScouting.mount($("scouting-root"));
   }
 
+  function slotSummary(slot) {
+    try {
+      const raw = localStorage.getItem(slotKey(slot));
+      if (!raw) return "Empty";
+      const parsed = JSON.parse(raw);
+      const saved = parsed && parsed.state ? parsed.state : parsed;
+      const team = saved && saved.userTeamId ? teamById(saved.userTeamId) : null;
+      const week = saved && saved.seasonDone ? "Season final" : ("Week " + ((saved && saved.week) || 1));
+      const label = team ? displayName(team) : (saved && saved.mode === "all32" ? "All 32 clubs" : "Saved league");
+      return label + " · " + week;
+    } catch (e) { return "Unreadable save"; }
+  }
+
+  function renderSaveSlots() {
+    const mount = $("save-slots");
+    if (!mount) return;
+    readActiveSlot();
+    mount.innerHTML = `<p class="help">Slot 1 is the original save key <code>afa-gm-franchise-builder-v029</code>. Other slots stay beside it.</p>
+      <div class="slot-grid">${[1, 2, 3].map((n) => `<button type="button" class="btn ${n === activeSlot ? "btn-primary" : ""}" data-slot="${n}">Slot ${n}<span>${esc(slotSummary(n))}</span></button>`).join("")}</div>
+      <div class="btn-row">
+        <button type="button" class="btn" id="btn-backup-save">Backup current slot</button>
+        <label class="btn" for="restore-save">Restore backup</label>
+        <input id="restore-save" type="file" accept="application/json,.json" hidden>
+        <button type="button" class="btn" data-mute-toggle>Mute</button>
+      </div>`;
+    mount.querySelectorAll("[data-slot]").forEach((btn) => {
+      btn.onclick = () => switchSaveSlot(Number(btn.getAttribute("data-slot")));
+    });
+    const backup = $("btn-backup-save");
+    if (backup) backup.onclick = backupCurrentSlot;
+    const restore = $("restore-save");
+    if (restore) restore.onchange = () => restoreBackupFile(restore.files && restore.files[0]);
+    if (window.AFAFeedback) AFAFeedback.bind();
+  }
+
+  function switchSaveSlot(slot) {
+    const next = Math.max(1, Math.min(SLOT_COUNT, slot | 0));
+    if (next === activeSlot) return;
+    if (hasProgress() || localStorage.getItem(slotKey(activeSlot))) save();
+    writeActiveSlot(next);
+    if (!load()) {
+      state = freshState();
+      try { seedGradesAndContracts(true); } catch (e) {}
+    }
+    toast("Now using save slot " + activeSlot + ".");
+    renderMenu();
+  }
+
+  function backupCurrentSlot() {
+    save();
+    const raw = localStorage.getItem(slotKey(activeSlot));
+    if (!raw) { toast("This slot is empty."); return; }
+    const blob = new Blob([raw], { type: "application/json" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "afa-slot-" + activeSlot + "-v029.json";
+    link.click();
+    toast("Backup downloaded for slot " + activeSlot + ".");
+  }
+
+  function restoreBackupFile(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || ""));
+        const saved = parsed && parsed.state ? parsed : (parsed && parsed.version ? { version: parsed.version, state: parsed } : null);
+        if (!saved || !saved.state) throw new Error("bad file");
+        localStorage.setItem(slotKey(activeSlot), JSON.stringify(saved.state ? saved : parsed));
+        if (!load()) throw new Error("could not load");
+        toast("Restored backup into slot " + activeSlot + ".");
+        renderMenu();
+      } catch (e) {
+        toast("That file is not an AFA save.");
+      }
+    };
+    reader.readAsText(file);
+  }
+
   function renderMenu() {
     showScreen("menu");
     const cont = $("btn-continue");
@@ -894,6 +1003,7 @@
     const show = hasProgress() && (state.phase !== "menu" || mid);
     cont.style.display = show ? "inline-flex" : "none";
     cont.textContent = mid ? "Return to Draft" : "Continue";
+    renderSaveSlots();
     updateDraftRoomFab();
   }
 
@@ -4736,6 +4846,19 @@
     state.leagueNews = state.leagueNews.slice(0, 40);
   }
 
+  function ageCurveHTML() {
+    if (!window.AFAFranchise || !AFAFranchise.ageCurve) return "";
+    const rows = ["QB", "RB", "WR", "TE", "OT", "DE", "CB", "LB"].map((pos) => {
+      const young = AFAFranchise.ageCurve(23, pos);
+      const prime = AFAFranchise.ageCurve(28, pos);
+      const old = AFAFranchise.ageCurve(33, pos);
+      return `<tr><td>${pos}</td><td>${young > 0 ? "+" : ""}${young}</td><td>${prime > 0 ? "+" : ""}${prime}</td><td>${old > 0 ? "+" : ""}${old}</td></tr>`;
+    }).join("");
+    return `<section class="panel"><div class="panel-h"><strong>Age curves</strong><span class="help">Simulated</span></div>
+      <div class="panel-b"><p class="help">Offseason growth and decline by position. These are game curves, not new Madden ratings.</p>
+      <table class="player-table"><thead><tr><th>Pos</th><th>Age 23</th><th>Age 28</th><th>Age 33</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+  }
+
   function developmentWatch(p) {
     const last = p.progression && p.progression[p.progression.length - 1];
     const delta = last ? last.delta : 0;
@@ -4755,7 +4878,8 @@
     }).join("");
     const positions = ["QB", "RB", "WR", "TE", "OT", "DE", "CB", "LB"];
     return `<div class="desk-page">
-      <p class="help">Weekly progression is simulated from this save. Training focus nudges one healthy player at that position after a game. Ratings stay anchored to the sourced Madden number.</p>
+      <p class="help">Weekly progression is simulated from this save. Training focus nudges one healthy player at that position after a game. Ratings stay anchored to the sourced Madden number. No new real-world ratings were invented.</p>
+      ${ageCurveHTML()}
       <div class="train-grid">${positions.map((pos) => `<button type="button" class="btn btn-sm ${focus === pos ? "btn-primary" : ""}" data-train="${pos}">${pos}</button>`).join("")}</div>
       <p class="help">Current focus: ${focus || "none"}.</p>
       <div class="table-scroll"><table class="player-table"><thead><tr><th>Player</th><th>Pos</th><th>Age</th><th>OVR</th><th>Last move</th><th>Watch</th><th>Note</th></tr></thead><tbody>${watch}</tbody></table></div>
@@ -5085,12 +5209,91 @@
     </section>`;
   }
 
+  function layoutMapPins() {
+    const cities = window.AFA_TEAM_CITIES || {};
+    const project = window.AFAMapProject;
+    if (!project) return [];
+    const pins = TEAMS.map((club) => {
+      const place = cities[club.id];
+      if (!place) return null;
+      const pt = project(place.lat, place.lon);
+      return { club: club, place: place, x: pt.x, y: pt.y, alaska: !!pt.alaska };
+    }).filter(Boolean);
+    for (let iter = 0; iter < 10; iter++) {
+      for (let i = 0; i < pins.length; i++) {
+        for (let j = i + 1; j < pins.length; j++) {
+          if (pins[i].alaska !== pins[j].alaska) continue;
+          const dx = pins[j].x - pins[i].x;
+          const dy = pins[j].y - pins[i].y;
+          const dist = Math.hypot(dx, dy) || 0.01;
+          const min = pins[i].alaska ? 40 : 34;
+          if (dist >= min) continue;
+          const push = (min - dist) / 2;
+          const ux = dx / dist;
+          const uy = dy / dist;
+          pins[i].x -= ux * push;
+          pins[i].y -= uy * push;
+          pins[j].x += ux * push;
+          pins[j].y += uy * push;
+        }
+      }
+    }
+    pins.forEach((pin) => {
+      if (pin.alaska) {
+        pin.x = Math.max(62, Math.min(220, pin.x));
+        pin.y = Math.max(448, Math.min(512, pin.y));
+      } else {
+        pin.x = Math.max(28, Math.min(910, pin.x));
+        pin.y = Math.max(28, Math.min(430, pin.y));
+      }
+    });
+    return pins;
+  }
+
+  function homeMapHTML(team) {
+    const cities = window.AFA_TEAM_CITIES || {};
+    const project = window.AFAMapProject;
+    if (!project) return "";
+    const rec = records();
+    const pins = layoutMapPins().map((pin) => {
+      const mine = pin.club.id === (team && team.id);
+      return `<button type="button" class="map-pin${mine ? " mine" : ""}" data-map-team="${pin.club.id}" style="left:${pin.x / 9.4}%;top:${pin.y / 5.4}%;--pin:${pin.club.primary}" title="${esc(displayName(pin.club) + " · " + pin.place.city + ", " + pin.place.state)}"><span>${esc(pin.club.abbr)}</span></button>`;
+    }).join("");
+    const selected = cities[team.id] || {};
+    const row = rec[team.id] || { w: 0, l: 0, t: 0 };
+    return `<section class="panel home-map" id="home-map">
+      <div class="panel-h"><strong>AFA map</strong><span class="help">Real cities</span></div>
+      <div class="panel-b">
+        <div class="usa-map" id="usa-map" role="img" aria-label="Map of AFA clubs at their real cities">
+          <svg viewBox="0 0 940 540" aria-hidden="true">
+            <path class="usa-land" d="M78 168 L118 92 L210 78 L318 86 L430 74 L548 92 L668 86 L792 118 L868 168 L892 230 L860 292 L812 338 L760 372 L690 404 L612 392 L548 418 L470 430 L392 412 L318 388 L248 402 L176 372 L118 318 L86 250 Z"/>
+            <rect class="usa-alaska" x="48" y="418" width="190" height="108" rx="10"/>
+            <text x="58" y="438" class="usa-label">Alaska</text>
+          </svg>
+          ${pins}
+        </div>
+        <p>${esc(displayName(team))} · ${esc(selected.city || team.city)}, ${esc(selected.state || "")} · ${row.w}–${row.l}${row.t ? "–" + row.t : ""}</p>
+        <p class="help">Pins mark each club's real city. Nearby pins shift a little so they stay tappable. Open a pin or a city row for that club's roster and team page. Records are simulated AFA results.</p>
+        <ul class="map-city-list">${TEAMS.map((club) => {
+          const place = cities[club.id] || {};
+          const recRow = rec[club.id] || { w: 0, l: 0, t: 0 };
+          return `<li><button type="button" class="map-city" data-map-team="${club.id}">${esc(club.abbr)} · ${esc(place.city || club.city)}, ${esc(place.state || "")} · ${recRow.w}–${recRow.l}</button></li>`;
+        }).join("")}</ul>
+        <div class="btn-row">
+          <button type="button" class="btn" data-home-tab="roster">Roster</button>
+          <button type="button" class="btn" data-home-tab="club">Team page</button>
+        </div>
+      </div>
+    </section>`;
+  }
+
   function renderLeagueHomeHTML(team) {
     return `<div class="league-home">
       <div class="home-stage">
         ${homeMatchupHTML(team)}
         ${afaNewsHTML(team)}
       </div>
+      ${homeMapHTML(team)}
       <div class="home-actions">
         <button class="btn btn-primary" type="button" data-home-tab="lineup">Depth Chart</button>
         <button class="btn btn-primary" type="button" data-home-tab="roster">Roster</button>
@@ -6167,6 +6370,44 @@
     };
     const slateSim = $("btn-slate-sim");
     if (slateSim) slateSim.onclick = () => simWeek();
+    function openMapTeam(id) {
+      if (!teamById(id)) return;
+      ui.viewTeamId = id;
+      ui.hubTab = "club";
+      syncTeamTheme();
+      renderHub();
+    }
+    document.querySelectorAll("[data-map-team]").forEach((b) => {
+      b.onclick = (ev) => {
+        ev.stopPropagation();
+        const map = $("usa-map");
+        if (map && ev && Number.isFinite(ev.clientX)) {
+          map.onclick(ev);
+          return;
+        }
+        openMapTeam(b.getAttribute("data-map-team"));
+      };
+    });
+    const usaMap = $("usa-map");
+    if (usaMap) {
+      usaMap.onclick = (ev) => {
+        const pins = Array.from(usaMap.querySelectorAll(".map-pin"));
+        if (!pins.length) return;
+        let best = null;
+        let bestDist = Infinity;
+        pins.forEach((pin) => {
+          const box = pin.getBoundingClientRect();
+          const dx = ev.clientX - (box.left + box.width / 2);
+          const dy = ev.clientY - (box.top + box.height / 2);
+          const dist = Math.hypot(dx, dy);
+          if (dist < bestDist) {
+            bestDist = dist;
+            best = pin;
+          }
+        });
+        if (best && bestDist <= 28) openMapTeam(best.getAttribute("data-map-team"));
+      };
+    }
     document.querySelectorAll("[data-home-tab]").forEach((b) => {
       b.onclick = () => {
         ui.hubTab = b.getAttribute("data-home-tab");
@@ -7099,7 +7340,8 @@
 
   /* ---------- RESET ---------- */
   function resetLeague() {
-    if (!window.confirm("Erase this AFA save and return to the menu?")) return;
+    if (!window.confirm("Erase save slot " + activeSlot + " and return to the menu?")) return;
+    try { localStorage.removeItem(slotKey(activeSlot)); } catch (e) {}
     state = freshState();
     save();
     ui.selectedTeam = null;
@@ -7269,6 +7511,8 @@
 
   function init() {
     registerCollegeProspects();
+    readActiveSlot();
+    if (window.AFAFeedback) AFAFeedback.bind();
     if (!load()) {
       state = freshState();
       try { seedGradesAndContracts(true); } catch (e) { console.warn("seed fresh", e); }

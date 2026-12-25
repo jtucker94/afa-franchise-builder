@@ -79,7 +79,6 @@ button, input, select { font-family: inherit; }
   68% { opacity: 1; transform: scale(1); }
   100% { opacity: 0; transform: scale(1.02); }
 }
-}
 
 /* ---------- MENU ---------- */
 #screen-menu, #screen-mode {
@@ -1932,6 +1931,29 @@ body.save-cta-hover .save-fab:not(:hover):not(:focus-visible) {
 .desk-page .desk-offers { margin: 8px 0 0; padding-left: 18px; }
 .desk-page .stage-list li.on { color: var(--gold-2, #f0d078); font-weight: 700; }
 .desk-page .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.save-slots { margin: 16px 0 8px; }
+.slot-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 8px 0; }
+.slot-grid .btn { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-height: 64px; text-align: left; }
+.slot-grid .btn span { font-weight: 500; font-size: 12px; opacity: 0.85; }
+.home-map { grid-column: 1 / -1; padding-bottom: 72px; }
+.usa-map { position: relative; width: 100%; aspect-ratio: 940 / 540; background: #0c1622; border-radius: 12px; overflow: hidden; }
+.usa-map svg { width: 100%; height: 100%; display: block; }
+.usa-land { fill: #1b3348; stroke: #d4a017; stroke-width: 3; }
+.usa-alaska { fill: #1b3348; stroke: #d4a017; stroke-width: 2; }
+.usa-label { fill: #d4a017; font-size: 16px; }
+.map-pin { position: absolute; transform: translate(-50%, -50%); min-width: 28px; min-height: 22px; border: 0; border-radius: 999px; background: var(--pin, #d4a017); color: #fff; font-size: 9px; font-weight: 800; cursor: pointer; padding: 3px 5px; z-index: 1; }
+.map-pin.mine { outline: 2px solid #f0d078; z-index: 2; }
+.map-city-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 6px; max-height: 220px; overflow: auto; }
+.map-city { width: 100%; min-height: 44px; text-align: left; border: 1px solid var(--line); background: #121922; color: inherit; border-radius: 8px; padding: 8px 10px; }
+body.afa-reduce-motion *, body.afa-reduce-motion *::before, body.afa-reduce-motion *::after { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+@media (max-width: 899px) {
+  .slot-grid { grid-template-columns: 1fr; }
+  .map-pin { min-width: 26px; min-height: 22px; font-size: 8px; padding: 2px 4px; }
+  .desk-page { padding-bottom: 72px; }
+}
 .club-hero { display:flex; gap:12px; align-items:center; padding:16px; border-radius:14px; color:#fff; margin-bottom:12px; }
 .trophy-moment { background:linear-gradient(135deg,#3a2a08,#8a6b22); color:#fff6d8; border-radius:14px; padding:16px; margin-bottom:12px; }
 .bracket-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; }
