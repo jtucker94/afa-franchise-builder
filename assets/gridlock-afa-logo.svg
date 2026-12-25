@@ -1,13 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" role="img" aria-labelledby="t">
   <title id="t">Gridlock AFA</title>
   <defs>
-    <linearGradient id="chromeTxt" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#ffffff"/>
-      <stop offset=".45" stop-color="#bfc5cd"/>
-      <stop offset=".5" stop-color="#7d848f"/>
-      <stop offset=".56" stop-color="#e6e9ee"/>
-      <stop offset="1" stop-color="#8d949e"/>
-    </linearGradient>
     <linearGradient id="orangeTxt" x1="0" y1="0" x2="1" y2="0">
       <stop offset="0" stop-color="#ff7900"/>
       <stop offset="1" stop-color="#fb4f14"/>
@@ -48,7 +41,8 @@
   <rect x="409" y="249" width="26" height="26" fill="#0a0a0c"/>
   <path d="M128 128H172V172H128Z" fill="#ffffff"/>
 </g>
-  <text x="450" y="238" font-family="'Arial Black', 'Helvetica Neue', Arial, sans-serif" font-weight="900" font-size="150" textLength="700" lengthAdjust="spacingAndGlyphs" fill="url(#chromeTxt)" stroke="#000" stroke-width="3" paint-order="stroke">GRIDLOCK</text>
+  <!-- Solid white wordmark. textLength is gone so iOS cannot drop or recolor the final K. -->
+  <text x="450" y="238" font-family="'Arial Black', 'Helvetica Neue', Arial, sans-serif" font-weight="900" font-size="142" letter-spacing="4" fill="#ffffff">GRIDLOCK</text>
   <rect x="452" y="268" width="700" height="10" fill="#d71920"/>
   <text x="452" y="372" font-family="'Arial Black', 'Helvetica Neue', Arial, sans-serif" font-weight="900" font-size="92" textLength="250" lengthAdjust="spacingAndGlyphs" fill="url(#orangeTxt)">AFA</text>
   <text x="732" y="334" font-family="'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="30" textLength="420" lengthAdjust="spacingAndGlyphs" fill="#ffffff">ALLIANCE FOOTBALL</text>

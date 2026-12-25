@@ -64,7 +64,7 @@
 
   function freshState() {
     return {
-      version: "0.1.46",
+      version: "0.1.47",
       phase: "menu",
       mode: null,
       userTeamId: null,
@@ -94,6 +94,7 @@
       salaryCap: AFA_CAP,
       useStatGrades: true,
       lastSeasonGames: [],
+      seasonHistory: [],
       hooks: { stadiums: null, dynasty: null, gameday: null },
       stadiums: null,
       dynasty: null,
@@ -227,7 +228,7 @@
     });
     return AFADraft.clashesWithAny(p, owned);
   }
-  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.46";
+  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.47";
   function save() {
     try {
       enforceUniquePlayers();
@@ -290,11 +291,12 @@
         return false;
       }
       const ver = savedState.version || parsed.version;
-      if (![APP_VERSION,"0.1.46","0.1.45","0.1.44","0.1.43","0.1.42","0.1.41","0.1.40","0.1.39","0.1.38","0.1.37","0.1.36","0.1.35","0.1.34","0.1.33","0.1.32","0.1.31","0.1.30","0.1.29","0.1.28","0.1.27","0.1.26","0.1.25","0.1.24","0.1.23","0.1.22","0.1.21","0.1.20","0.1.19","0.1.17","0.1.16","0.1.15","0.1.14","0.1.13","0.1.12","0.1.11","0.1.10","0.1.9","0.1.8","0.1.7","0.1.6","0.1.5","0.1.4","0.1.3","0.1.2","0.1.1","0.1"].includes(ver)) return false;
+      if (![APP_VERSION,"0.1.47","0.1.46","0.1.45","0.1.44","0.1.43","0.1.42","0.1.41","0.1.40","0.1.39","0.1.38","0.1.37","0.1.36","0.1.35","0.1.34","0.1.33","0.1.32","0.1.31","0.1.30","0.1.29","0.1.28","0.1.27","0.1.26","0.1.25","0.1.24","0.1.23","0.1.22","0.1.21","0.1.20","0.1.19","0.1.17","0.1.16","0.1.15","0.1.14","0.1.13","0.1.12","0.1.11","0.1.10","0.1.9","0.1.8","0.1.7","0.1.6","0.1.5","0.1.4","0.1.3","0.1.2","0.1.1","0.1"].includes(ver)) return false;
       state = Object.assign(freshState(), savedState);
       state.version = APP_VERSION;
       try { normalizeDraftLabels(); } catch (e) { console.warn("draft label migrate", e); }
       if (!state.playerStats) state.playerStats = {};
+      if (!Array.isArray(state.seasonHistory)) state.seasonHistory = [];
       if (!state.teamIR) state.teamIR = {};
       if (!state.salaryCap) state.salaryCap = AFA_CAP;
       if (typeof state.useStatGrades !== "boolean") state.useStatGrades = true;
@@ -2486,6 +2488,14 @@
     });
   }
 
+  function simRosterFor(teamId) {
+    const ranks = {};
+    ["QB","RB","WR","TE","OT","OG","C","DE","DT","LB","CB","S","K","P"].forEach((pos) => {
+      playersAtPos(teamId, pos).forEach((p, i) => { ranks[p.id] = i; });
+    });
+    return activeRosterForSim(teamId).map((p) => Object.assign({}, p, { depthRank: ranks[p.id] != null ? ranks[p.id] : 99 }));
+  }
+
   function buildGameDaySide(teamId) {
     const t = teamById(teamId);
     return {
@@ -2494,7 +2504,7 @@
       abbr: t.abbr,
       primary: t.primary,
       secondary: t.secondary,
-      roster: activeRosterForSim(teamId),
+      roster: simRosterFor(teamId),
       philosophy: teamPhilosophy(teamId),
       chemistry: teamChemistry(teamId),
       gamePlan: teamGamePlan(teamId),
@@ -3862,8 +3872,10 @@
       rushTd: row.rushTd,
       recTd: row.recTd
     }))) : [];
-    foldStatLines(result.playerStatLines && result.playerStatLines.home);
-    foldStatLines(result.playerStatLines && result.playerStatLines.away);
+    if (!isPlayoff) {
+      foldStatLines(result.playerStatLines && result.playerStatLines.home);
+      foldStatLines(result.playerStatLines && result.playerStatLines.away);
+    }
 
     // Apply injuries via AFASystems (engine may already attach; re-apply safely)
     try {
@@ -4826,7 +4838,12 @@
         }).join("") +
         `<div class="conf-block"><h3>AFA Championship</h3>${gLine(po.championship)}</div></div>`;
     }
-    return `<div class="standings-wrap"><p class="help">Simulated AFA season. Tiebreakers are wins, head-to-head, point differential, then points scored.</p>${confHTML}${bracket}</div>`;
+    const history = (state.seasonHistory || []).slice().reverse().map((row) => {
+      const champ = row.champion && teamById(row.champion);
+      return `<li><span class="eyebrow">Simulated AFA</span> ${row.year} champion: ${champ ? esc(displayName(champ)) : "—"}. Records and leaders are archived from that simulated season.</li>`;
+    }).join("");
+    const histHTML = history ? `<div class="panel" style="margin-top:16px"><div class="panel-h"><strong>Season history</strong><span class="help">Simulated</span></div><div class="panel-b"><ul class="afa-news-feed">${history}</ul></div></div>` : "";
+    return `<div class="standings-wrap"><p class="help">Simulated AFA season. Tiebreakers are wins, head-to-head, point differential, then points scored.</p>${confHTML}${bracket}${histHTML}</div>`;
   }
 
   function slateWeekNumber() {
@@ -5952,8 +5969,39 @@
     save();
     renderHub();
   }
+  function archiveSeasonHistory() {
+    if (!state.seasonHistory) state.seasonHistory = [];
+    const year = state.seasonYear;
+    if (state.seasonHistory.some((row) => row && row.year === year)) return;
+    const rec = records();
+    const leaders = [];
+    Object.keys(state.playerStats || {}).forEach((pid) => {
+      const p = playerById(pid);
+      const st = state.playerStats[pid];
+      if (!p || !st) return;
+      leaders.push({
+        id: pid, name: p.name, pos: p.pos,
+        passYds: st.passYds || st.passing_yards || 0,
+        passTd: st.passTd || st.passing_tds || 0,
+        rushYds: st.rushYds || st.rushing_yards || 0,
+        recYds: st.recYds || st.receiving_yards || 0
+      });
+    });
+    leaders.sort((a, b) => (b.passYds + b.rushYds + b.recYds) - (a.passYds + a.rushYds + a.recYds));
+    const champ = state.playoffs && state.playoffs.championship ? state.playoffs.championship.winner : null;
+    state.seasonHistory.push({
+      year: year,
+      simulated: true,
+      champion: champ,
+      records: rec,
+      leaders: leaders.slice(0, 12),
+      playoffs: state.playoffs ? { year: state.playoffs.year, champion: champ } : null
+    });
+  }
+
   function finishCollegeDraft(skipped) {
     ensurePicks();
+    try { archiveSeasonHistory(); } catch (e) { console.warn("season archive", e); }
     const year = state.collegeDraft ? state.collegeDraft.year : collegeYear();
     const policy = window.AFADraft ? AFADraft.classPolicy(year, collegePool()) : "real";
     const made = state.collegeDraft && state.collegeDraft.picks ? state.collegeDraft.picks.length : 0;
@@ -5989,6 +6037,8 @@
     state.seasonDone = false;
     state.week = 1;
     state.seasonStarted = true;
+    state.playerStats = {};
+    ui.slateWeek = 1;
     // Keep last season scoring for trend charts on league home
     state.lastSeasonGames = [];
     (state.schedule || []).forEach((week, wi) => {
