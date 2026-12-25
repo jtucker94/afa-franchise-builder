@@ -1,17 +1,20 @@
-/* v0.1.45 single menu bar. One row of top-level tabs; tabs with sub-buttons open a
- * see-through panel that is attached to <body> (so the bar never clips it), opens on
- * hover with a mouse and on tap with touch, closes on outside tap, Escape, or a pick,
- * and never covers the page with a backdrop, so the game underneath keeps scrolling.
+/* v0.1.47 single menu bar. Every top-level tab opens a see-through panel attached
+ * to <body> (so the bar never clips it), opens on hover with a mouse and on tap
+ * with touch, closes on outside tap, Escape, or a pick, and never covers the page
+ * with a backdrop, so the game underneath keeps scrolling.
  * To add a sub-tab, add a [tab, label] pair to MENUS below and a hidden data-tab
- * button in index.html if the tab is new.
+ * button in index.html if the tab is new. Action rows use act:save / act:sim / act:reset.
  */
 (function (W) {
   "use strict";
-  // Only Roster drops down (Jordan's spec). Add sub-buttons here: [tab, label].
   var MENUS = {
+    home: [["home", "Home"], ["sim", "Play Week"], ["act:sim", "Simulate"], ["act:save", "Save"], ["act:reset", "Reset save"]],
+    team: [["culture", "Overview"], ["stadium", "Stadium"], ["dynasty", "Dynasty"]],
+    schedule: [["slate", "Schedule"], ["sim", "Play Week"], ["gameday", "Game Day"]],
+    league: [["standings", "Standings"], ["players", "Players"], ["signings", "Free Agency"], ["college", "College Scouting"]],
     roster: [["roster", "Roster"], ["lineup", "Depth Chart"], ["trades", "Trade"]]
   };
-  // Pages reached from a top tab's page through its section buttons (no dropdown).
+  // Pages reached from a top tab's page through its section buttons.
   var SECTIONS = {
     team: { top: "culture", items: [["culture", "Overview"], ["stadium", "Stadium"], ["dynasty", "Dynasty"]] },
     schedule: { top: "slate", items: [["slate", "Schedule"], ["sim", "Play Week"], ["gameday", "Game Day"]] },
@@ -19,6 +22,10 @@
   };
   function sectionOf(tab) {
     for (var k in SECTIONS) if (SECTIONS[k].items.some(function (it) { return it[0] === tab; })) return k;
+    return null;
+  }
+  function menuOf(tab) {
+    for (var k in MENUS) if ((MENUS[k] || []).some(function (it) { return it[0] === tab; })) return k;
     return null;
   }
   function sectionBar(tab) {
@@ -32,6 +39,11 @@
 
   function nav() { return document.getElementById("hub-nav"); }
   function tabButton(tab) { var n = nav(); return n && n.querySelector('[data-tab="' + tab + '"]'); }
+  function runAction(act) {
+    var id = act === "save" ? "btn-save-hub" : act === "sim" ? "btn-sim-now" : act === "reset" ? "btn-hub-reset" : null;
+    var b = id && document.getElementById(id);
+    if (b) b.click();
+  }
   function ensurePanel() {
     if (panel) return panel;
     panel = document.createElement("div");
@@ -41,12 +53,18 @@
     document.body.appendChild(panel);
     panel.addEventListener("pointerenter", function () { clearTimeout(closeTimer); });
     panel.addEventListener("pointerleave", function (e) { if (e.pointerType === "mouse") scheduleClose(); });
-    // The panel floats over the page: wheel/scroll over it moves the page underneath.
     panel.addEventListener("wheel", function (e) {
       var sc = document.getElementById("hub-body");
       if (sc) { sc.scrollBy(0, e.deltaY); e.preventDefault(); }
     }, { passive: false });
     panel.addEventListener("click", function (e) {
+      var actBtn = e.target.closest("[data-act]");
+      if (actBtn) {
+        var act = actBtn.getAttribute("data-act");
+        close();
+        runAction(act);
+        return;
+      }
       var b = e.target.closest("[data-go]");
       if (!b) return;
       var tab = b.getAttribute("data-go");
@@ -65,10 +83,15 @@
     var pw = panel.offsetWidth || 200, ph = panel.offsetHeight || 100;
     var left = vertical ? r.right + 6 : r.left;
     var top = vertical ? r.top : r.bottom + 6;
+    if (!vertical && top + ph > innerHeight - 6 && r.top - ph - 6 > 6) top = r.top - ph - 6;
     left = Math.max(6, Math.min(left, innerWidth - pw - 6));
     top = Math.max(6, Math.min(top, innerHeight - ph - 6));
     panel.style.left = left + "px";
     panel.style.top = top + "px";
+  }
+  function itemVisible(it) {
+    if (String(it[0]).indexOf("act:") === 0) return true;
+    return !!tabButton(it[0]);
   }
   function open(key, btn) {
     clearTimeout(closeTimer);
@@ -77,8 +100,12 @@
     ensurePanel();
     if (openKey === key && !panel.hidden) { place(); return; }
     var cur = W.FB && W.FB.getUi ? W.FB.getUi().hubTab : null;
-    panel.innerHTML = items.filter(function (it) { return tabButton(it[0]); }).map(function (it) {
-      return '<button type="button" role="menuitem" class="hm-sub' + (cur === it[0] ? " on" : "") + '" data-go="' + it[0] + '">' + it[1] + "</button>";
+    panel.innerHTML = items.filter(itemVisible).map(function (it) {
+      var id = it[0];
+      if (String(id).indexOf("act:") === 0) {
+        return '<button type="button" role="menuitem" class="hm-sub" data-act="' + id.slice(4) + '">' + it[1] + "</button>";
+      }
+      return '<button type="button" role="menuitem" class="hm-sub' + (cur === id ? " on" : "") + '" data-go="' + id + '">' + it[1] + "</button>";
     }).join("");
     document.querySelectorAll("#hub-nav [data-menu]").forEach(function (b) { b.setAttribute("aria-expanded", b === btn ? "true" : "false"); });
     openKey = key; anchor = btn;
@@ -96,11 +123,13 @@
 
   function sync(tab) {
     var sec = sectionOf(tab);
+    var menu = menuOf(tab);
     document.querySelectorAll("#hub-nav .hm-top").forEach(function (b) {
       var key = b.getAttribute("data-menu");
       var inMenu = key && (MENUS[key] || []).some(function (it) { return it[0] === tab; });
       var inSec = sec && b.getAttribute("data-section") === sec;
-      b.classList.toggle("on", !!(inMenu || inSec || b.getAttribute("data-tab") === tab));
+      var homeish = key === "home" && (tab === "home" || tab === "sim");
+      b.classList.toggle("on", !!(inMenu || inSec || homeish || b.getAttribute("data-tab") === tab || (menu && key === menu)));
     });
     ensureSections(tab);
   }
@@ -165,7 +194,6 @@
       if (b && (e.key === "ArrowDown")) { e.preventDefault(); open(b.getAttribute("data-menu"), b); var f = panel && panel.querySelector("button"); if (f) f.focus(); }
     });
     n.addEventListener("scroll", place, { passive: true });
-    // Outside tap closes; an outside swipe just scrolls the page underneath (touch).
     var downAt = null;
     document.addEventListener("pointerdown", function (e) {
       downAt = null;

@@ -19,9 +19,9 @@
     homeEdgeMax: 3.0      // AFAStadiums.CAPS.hfaMax
   };
   /* Scale INT/fumble rates so league TO/team ≈ TARGETS.toPerTeam (was ~0.81; target 1.3). */
-  const TURNOVER_SCALE = 1.65;
-  /* Slight offensive juice so integrated seasons land ~22–23 PPG after attrition. */
-  const SCORING_BIAS = 1.18; // v027: injury-on seasons hold ~22 PPG
+  const TURNOVER_SCALE = 1.52;
+  /* v0.1.47: keep star volume near NFL norms while landing league scoring near 22–23 PPG. */
+  const SCORING_BIAS = 1.05;
   const CAPS = {
     chemistryPts: 3.0,    // [EST] max attribution swing
     philosophyPts: 4.0,   // [EST]
@@ -220,7 +220,13 @@
     return base;
   }
   function byPos(roster, pos) {
-    return (roster || []).filter((p) => p && !p.onIR && !p.inactive && p.pos === pos).sort((a, b) => ovrOf(b) - ovrOf(a));
+    return (roster || []).filter((p) => p && !p.onIR && !p.inactive && p.pos === pos).sort((a, b) => {
+      const da = a.depthRank, db = b.depthRank;
+      if (da != null && db != null && da !== db) return da - db;
+      if (da != null && db == null) return -1;
+      if (db != null && da == null) return 1;
+      return ovrOf(b) - ovrOf(a);
+    });
   }
   function unitOvr(roster, positions, n) {
     const pool = (roster || []).filter((p) => p && !p.onIR && !p.inactive && positions.includes(p.pos))
@@ -475,32 +481,35 @@
     let kind, yards = 0, complete = false, sack = false, interception = false, fumble = false;
     let touchdown = false, participants = {}, label = "";
 
-    const successBase = 0.5 + (olEff - frontEff) / 120 + (skill - cov) / 140 + rps
+    const successBase = 0.5 + (olEff - frontEff) / 95 + (skill - cov) / 110 + rps
       + (off.phil.offense.aggressiveness - def.phil.defense.aggressiveness) * 0.03
-      + state.momentum * 0.0004 * (side === "home" ? 1 : -1);
-    const success = clamp(successBase + gauss(rng) * 0.08, 0.08, 0.92);
+      + (state.momentum - 50) * 0.0016 * (side === "home" ? 1 : -1)
+      + (fatigue - 1) * 0.35
+      + (sch - 1) * 0.18;
+    const success = clamp(successBase + (state.yardline >= 80 ? 0.03 : 0) + gauss(rng) * 0.08, 0.08, 0.92);
 
     if (fam.kind === "run") {
       kind = "run";
-      const ypcExp = (4.1 + (olEff - frontEff) / 35 + (ovrOf(off.dc.rb[0]) - 75) / 40) * SCORING_BIAS
-        + chemistryMult(chemOff, "ol") - 1 + rps * 3;
-      const expl = clamp(0.06 + (off.phil.offense.risk * 0.05) + (success - 0.5) * 0.1, 0.02, 0.2);
+      const carrier = pickBallCarrier(off, rng);
+      const ypcExp = (3.85 + (olEff - frontEff) / 42 + (ovrOf(carrier) - 75) / 48) * SCORING_BIAS
+        + chemistryMult(chemOff, "ol") - 1 + rps * 2.4;
+      const expl = clamp(0.045 + (off.phil.offense.risk * 0.04) + (success - 0.5) * 0.08, 0.015, 0.14);
       let roll = rng();
-      if (roll < 0.08 * (frontEff / olEff)) {
+      if (roll < 0.09 * (frontEff / olEff)) {
         yards = -Math.round(1 + rng() * 3);
         participants.tfl = pickDef(def, rng, ["DE", "DT", "LB"]);
-      } else if (roll < 0.08 * (frontEff / olEff) + expl) {
-        yards = Math.round(12 + rng() * 35 + success * 15);
+      } else if (roll < 0.09 * (frontEff / olEff) + expl) {
+        yards = Math.round(11 + rng() * 22 + success * 10);
       } else {
-        yards = Math.round(clamp(ypcExp + gauss(rng) * 2.4, -2, 18));
+        yards = Math.round(clamp(ypcExp + gauss(rng) * 2.1, -2, 14));
       }
       // fumble
-      if (rng() < 0.010 * TURNOVER_SCALE * fumWx * (0.7 + off.phil.offense.risk)) {
+      if (rng() < 0.012 * TURNOVER_SCALE * fumWx * (0.7 + off.phil.offense.risk)) {
         fumble = true;
-        participants.fumbler = off.dc.rb[0] || off.dc.qb;
+        participants.fumbler = carrier;
         participants.recoverer = pickDef(def, rng, ["DE", "DT", "LB", "CB", "S"]);
       }
-      participants.ballCarrier = off.dc.rb[0] || off.dc.qb;
+      participants.ballCarrier = carrier;
       participants.tackler = pickDef(def, rng, ["DE", "DT", "LB", "CB", "S"]);
       label = (participants.ballCarrier ? participants.ballCarrier.name.split(" ").pop() : "RB") + " run";
     } else {
@@ -524,7 +533,7 @@
         const depth = fam.depth || "medium";
         const depthMul = depth === "screen" ? 0.7 : depth === "short" ? 0.95 : depth === "medium" ? 1.05 : 1.15 * deepWx;
         const cmpExp = clamp(
-          0.645 + (qb - cov) / 100 + (chemistryMult(chemOff, "qbWr") - 1) * 0.5
+          0.662 + (qb - cov) / 92 + (chemistryMult(chemOff, "qbWr") - 1) * 0.5
             + (depth === "deep" ? -0.18 : depth === "short" ? 0.1 : depth === "screen" ? 0.12 : 0)
             + rps * 0.35
             - (visiting && noise ? (1 - (noise.qbPreSnapAdjust || 1)) * 0.15 : 0)
@@ -538,8 +547,8 @@
         if (!complete) {
           yards = 0;
           // INT
-          const intP = clamp((0.012 + off.phil.offense.risk * 0.018 + (depth === "deep" ? 0.02 : 0)
-            - (qb - 75) / 400 + (cov - 75) / 500) * TURNOVER_SCALE, 0.006, 0.08);
+          const intP = clamp((0.016 + off.phil.offense.risk * 0.018 + (depth === "deep" ? 0.02 : 0)
+            - (qb - 75) / 420 + (cov - 75) / 480) * TURNOVER_SCALE, 0.012, 0.085);
           if (rng() < intP) {
             interception = true;
             participants.interceptor = pickDef(def, rng, ["CB", "S", "LB"]);
@@ -549,8 +558,8 @@
             label = "Incomplete";
           }
         } else {
-          const mean = depth === "screen" ? 6 : depth === "short" ? 7.5 : depth === "medium" ? 12.5 : 24;
-          yards = Math.round(clamp(mean * depthMul + gauss(rng) * (depth === "deep" ? 8 : 3.5) + (success - 0.5) * 6, 0, 75));
+          const mean = depth === "screen" ? 5.4 : depth === "short" ? 6.6 : depth === "medium" ? 10.4 : 18.5;
+          yards = Math.round(clamp((mean * depthMul + gauss(rng) * (depth === "deep" ? 7 : 3.1) + (success - 0.5) * 5) * SCORING_BIAS, 0, 62));
           participants.receiver = target;
           participants.tackler = pickDef(def, rng, ["CB", "S", "LB", "DE"]);
           label = (target ? target.name.split(" ").pop() : "WR") + " catch";
@@ -582,6 +591,14 @@
     }, { tempo, clockBurn: null });
   }
 
+  function pickBallCarrier(off, rng) {
+    const qb = off.dc.qb;
+    const rbs = off.dc.rb || [];
+    const scramble = qb && rng() < (0.045 + Math.max(0, ovrOf(qb) - 78) * 0.002);
+    if (scramble) return qb;
+    if (rbs[1] && rng() < 0.32) return rbs[1];
+    return rbs[0] || qb || null;
+  }
   function pickTarget(off, rng, depth) {
     const wrs = off.dc.wr || [];
     const tes = off.dc.te || [];
@@ -680,7 +697,7 @@
       else baseBurn = 34 + Math.round(state.rng() * 10); // run/complete in bounds
     }
     // tempo: hurry-up shaves interval when clock is running
-    const burn = Math.max(3, Math.round(baseBurn * (baseBurn >= 20 ? (1.05 - tempo * 0.25) : 1) / Math.sqrt(SCORING_BIAS)));
+    const burn = Math.max(3, Math.round(baseBurn * 0.94 * (baseBurn >= 20 ? (1.05 - tempo * 0.25) : 1) / Math.sqrt(SCORING_BIAS)));
     play.clockBefore = state.clock;
     play.quarter = state.quarter;
     play.homeScoreBefore = state.homeScore;
@@ -1017,7 +1034,7 @@
     }
 
     const weather = opts.weather || rollWeather(rng, stadiumObj || opts.stadiumMeta);
-    let powerDelta = (home.power - away.power) / 45 + (noise.hfaPoints || 0) / 22;
+    let powerDelta = (home.power - away.power) / 22 + (noise.hfaPoints || 0) / 34;
     if (opts.playoff) {
       // Compress talent/HFA gaps so title games stay NFL-plausible
       powerDelta *= 0.55;

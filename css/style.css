@@ -1582,6 +1582,7 @@ body.save-cta-hover .draft-fab:not(:hover):not(:focus-visible) {
   margin: 0 0 12px;
 }
 /* Global Save — bottom-left, ghost until hovered, dims around primary CTAs */
+body.screen-hub-active #hub-body { padding-bottom: 84px; }
 .save-fab {
   position: fixed;
   left: 18px;
@@ -2031,6 +2032,7 @@ body.save-cta-hover .save-fab:not(:hover):not(:focus-visible) {
 .home-next-row .vs { color: var(--muted); font-weight: 700; letter-spacing: 0.08em; }
 .score-line { padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 .score-line.you { color: var(--gold-2); font-weight: 800; }
+.league-home { padding-bottom: 72px; }
 .home-actions {
   display: flex;
   flex-wrap: wrap;

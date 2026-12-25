@@ -17,15 +17,15 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=IBM+Plex+Mono:wght@500;700&family=IBM+Plex+Sans:wght@400;600;700&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=056">
-  <link rel="stylesheet" href="css/mobile.css?v=056">
-  <link rel="stylesheet" href="css/hub-menu.css?v=056">
-  <link rel="stylesheet" href="css/broadcast.css?v=056">
-  <link rel="stylesheet" href="stadiums/stadium.css?v=056">
-  <link rel="stylesheet" href="dynasty/dynasty.css?v=056">
-  <link rel="stylesheet" href="gameday/gameday.css?v=056">
-  <link rel="stylesheet" href="careers/careers.css?v=056">
-  <link rel="stylesheet" href="careers/players-tab.css?v=056">
+  <link rel="stylesheet" href="css/style.css?v=057">
+  <link rel="stylesheet" href="css/mobile.css?v=057">
+  <link rel="stylesheet" href="css/hub-menu.css?v=057">
+  <link rel="stylesheet" href="css/broadcast.css?v=057">
+  <link rel="stylesheet" href="stadiums/stadium.css?v=057">
+  <link rel="stylesheet" href="dynasty/dynasty.css?v=057">
+  <link rel="stylesheet" href="gameday/gameday.css?v=057">
+  <link rel="stylesheet" href="careers/careers.css?v=057">
+  <link rel="stylesheet" href="careers/players-tab.css?v=057">
 </head>
 <body>
     <div id="app">
@@ -305,10 +305,10 @@
       </header>
       <nav class="hub-nav hub-bar" id="hub-nav" aria-label="League menu">
         <button class="btn btn-sm btn-draft-tab" id="btn-hub-draft-room" type="button" hidden><span class="hub-nav-text">Draft Room</span></button>
-        <button class="btn btn-sm hm-top" data-tab="home" type="button"><span class="hub-nav-text">Home</span></button>
-        <button class="btn btn-sm hm-top" data-tab="culture" data-section="team" type="button"><span class="hub-nav-text">Team</span></button>
-        <button class="btn btn-sm hm-top" data-tab="slate" data-section="schedule" type="button"><span class="hub-nav-text">Schedule</span></button>
-        <button class="btn btn-sm hm-top" data-tab="standings" data-section="league" type="button"><span class="hub-nav-text">League</span></button>
+        <button class="btn btn-sm hm-top" data-tab="home" data-menu="home" aria-haspopup="menu" aria-expanded="false" type="button"><span class="hub-nav-text">Home</span><span class="hm-caret" aria-hidden="true"></span></button>
+        <button class="btn btn-sm hm-top" data-tab="culture" data-section="team" data-menu="team" aria-haspopup="menu" aria-expanded="false" type="button"><span class="hub-nav-text">Team</span><span class="hm-caret" aria-hidden="true"></span></button>
+        <button class="btn btn-sm hm-top" data-tab="slate" data-section="schedule" data-menu="schedule" aria-haspopup="menu" aria-expanded="false" type="button"><span class="hub-nav-text">Schedule</span><span class="hm-caret" aria-hidden="true"></span></button>
+        <button class="btn btn-sm hm-top" data-tab="standings" data-section="league" data-menu="league" aria-haspopup="menu" aria-expanded="false" type="button"><span class="hub-nav-text">League</span><span class="hm-caret" aria-hidden="true"></span></button>
         <button class="btn btn-sm hm-top" data-tab="roster" data-menu="roster" aria-haspopup="menu" aria-expanded="false" type="button"><span class="hub-nav-text">Roster</span><span class="hm-caret" aria-hidden="true"></span></button>
         <div class="hm-hidden" hidden>
           <button class="btn btn-sm" data-tab="sim" type="button">Play Week</button>
@@ -330,53 +330,53 @@
   <div id="scout-card" class="scout-card" hidden></div>
   <div id="toast" class="toast"></div>
   <aside id="real-news-ticker" class="real-news-ticker" hidden></aside>
-  <script src="js/brand.js?v=056"></script>
-  <script src="js/players-nfl.js?v=056"></script>
-  <script src="js/prospects-college.js?v=056"></script>
-  <script src="js/data.js?v=056"></script>
-  <script src="js/sleeper-2026.js?v=056"></script>
-  <script src="js/sleeper-leagues.js?v=056"></script>
-  <script src="js/madden-nfl27-lists.js?v=056"></script>
-  <script src="js/madden-nfl27-ea.js?v=056"></script>
-  <script src="js/rating-sources.js?v=056"></script>
-  <script src="js/scout.js?v=056"></script>
-  <script src="js/grading.js?v=056"></script>
-  <script src="js/stats-2025.js?v=056"></script>
-  <script src="js/systems-data-bundle.js?v=056"></script>
-  <script src="js/systems-market.js?v=056"></script>
-  <script src="js/systems-rookie-scale.js?v=056"></script>
-  <script src="js/systems-injuries.js?v=056"></script>
-  <script src="stadiums/stadium-data.js?v=056"></script>
-  <script src="stadiums/stadiums.js?v=056"></script>
-  <script src="stadiums/stadium-ui.js?v=056"></script>
-  <script src="dynasty/coaches.js?v=056"></script>
-  <script src="dynasty/dynasty.js?v=056"></script>
-  <script src="gameday/engine.js?v=056"></script>
-  <script src="gameday/replay.js?v=056"></script>
-  <script src="gameday/gameday-ui.js?v=056"></script>
-  <script src="careers/careers-data.js?v=056"></script>
-  <script src="careers/careers-ui.js?v=056"></script>
-  <script src="careers/players-tab.js?v=056"></script>
-  <script src="js/bridge-v024.js?v=056"></script>
-  <script src="js/bridge-v025.js?v=056"></script>
-  <script src="js/mobile.js?v=056"></script>
-  <script src="js/draft-engine.js?v=056"></script>
-  <script src="js/refresh-clock.js?v=056"></script>
-  <script src="js/news-feed.js?v=056"></script>
-  <script src="js/real-status.js?v=056"></script>
-  <script src="js/league-scout.js?v=056"></script>
-  <script src="js/team-logos.js?v=056"></script>
-  <script src="js/news-ticker.js?v=056"></script>
-  <script src="js/workspace-data.js?v=056"></script>
-  <script src="js/workspace-ui.js?v=056"></script>
-  <script src="js/franchise-mode.js?v=056"></script>
-  <script src="js/sideline.js?v=056"></script>
-  <script src="js/team-cultures.js?v=056"></script>
-  <script src="js/team-theme.js?v=056"></script>
-  <script src="js/sortable-tables.js?v=056"></script>
-  <script src="js/player-attrs.js?v=056"></script>
-  <script src="js/trade-desk.js?v=056"></script>
-  <script src="js/hub-menu.js?v=056"></script>
-  <script src="js/app.js?v=056"></script>
+  <script src="js/brand.js?v=057"></script>
+  <script src="js/players-nfl.js?v=057"></script>
+  <script src="js/prospects-college.js?v=057"></script>
+  <script src="js/data.js?v=057"></script>
+  <script src="js/sleeper-2026.js?v=057"></script>
+  <script src="js/sleeper-leagues.js?v=057"></script>
+  <script src="js/madden-nfl27-lists.js?v=057"></script>
+  <script src="js/madden-nfl27-ea.js?v=057"></script>
+  <script src="js/rating-sources.js?v=057"></script>
+  <script src="js/scout.js?v=057"></script>
+  <script src="js/grading.js?v=057"></script>
+  <script src="js/stats-2025.js?v=057"></script>
+  <script src="js/systems-data-bundle.js?v=057"></script>
+  <script src="js/systems-market.js?v=057"></script>
+  <script src="js/systems-rookie-scale.js?v=057"></script>
+  <script src="js/systems-injuries.js?v=057"></script>
+  <script src="stadiums/stadium-data.js?v=057"></script>
+  <script src="stadiums/stadiums.js?v=057"></script>
+  <script src="stadiums/stadium-ui.js?v=057"></script>
+  <script src="dynasty/coaches.js?v=057"></script>
+  <script src="dynasty/dynasty.js?v=057"></script>
+  <script src="gameday/engine.js?v=057"></script>
+  <script src="gameday/replay.js?v=057"></script>
+  <script src="gameday/gameday-ui.js?v=057"></script>
+  <script src="careers/careers-data.js?v=057"></script>
+  <script src="careers/careers-ui.js?v=057"></script>
+  <script src="careers/players-tab.js?v=057"></script>
+  <script src="js/bridge-v024.js?v=057"></script>
+  <script src="js/bridge-v025.js?v=057"></script>
+  <script src="js/mobile.js?v=057"></script>
+  <script src="js/draft-engine.js?v=057"></script>
+  <script src="js/refresh-clock.js?v=057"></script>
+  <script src="js/news-feed.js?v=057"></script>
+  <script src="js/real-status.js?v=057"></script>
+  <script src="js/league-scout.js?v=057"></script>
+  <script src="js/team-logos.js?v=057"></script>
+  <script src="js/news-ticker.js?v=057"></script>
+  <script src="js/workspace-data.js?v=057"></script>
+  <script src="js/workspace-ui.js?v=057"></script>
+  <script src="js/franchise-mode.js?v=057"></script>
+  <script src="js/sideline.js?v=057"></script>
+  <script src="js/team-cultures.js?v=057"></script>
+  <script src="js/team-theme.js?v=057"></script>
+  <script src="js/sortable-tables.js?v=057"></script>
+  <script src="js/player-attrs.js?v=057"></script>
+  <script src="js/trade-desk.js?v=057"></script>
+  <script src="js/hub-menu.js?v=057"></script>
+  <script src="js/app.js?v=057"></script>
 </body>
 </html>
