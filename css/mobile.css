@@ -812,7 +812,7 @@
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
-  #screen-menu .eyebrow, #screen-menu h1, #screen-menu .sub, #screen-menu .menu-grid, #screen-menu .home-study { grid-column: 2; }
+  #screen-menu .eyebrow, #screen-menu h1, #screen-menu .sub, #screen-menu .menu-grid, #screen-menu .home-study, #screen-menu .save-slots { grid-column: 2; }
   #screen-menu .menu-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   #screen-menu .menu-tile-primary { grid-column: auto; }
   #screen-menu .home-study { grid-template-columns: 1fr 1fr; margin-top: 8px; }
