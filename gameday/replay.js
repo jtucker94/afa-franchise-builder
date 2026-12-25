@@ -230,7 +230,11 @@
       quarter: p.quarter, clock: p.clockAfter != null ? p.clockAfter : p.clockBefore,
       yardline: p.postYardline, label: ev.label,
       key: ev.key, wp: p.wpAfter, momentum: p.momentumAfter,
-      noiseDb: p.noiseDb, side: p.side
+      noiseDb: p.noiseDb, side: p.side,
+      possession: p.side,
+      timeoutsHome: p.timeoutsHome != null ? p.timeoutsHome : 3,
+      timeoutsAway: p.timeoutsAway != null ? p.timeoutsAway : 3,
+      ballSpot: p.postYardline
     };
   }
 
@@ -265,23 +269,31 @@
     const form = formation(play, u);
 
     // camera: slight pan toward ball
-    const pad = 0.08;
+    const pad = 0.04;
     const marginX = w * pad, marginY = h * pad;
     const fieldW = w - marginX * 2, fieldH = h - marginY * 2;
+    const ballAbs = play.side === "home" ? (form.ball.x || form.los) : 100 - (form.ball.x || form.los);
+    const zoom = w < 520 ? 1.55 : (w < 900 ? 1.85 : 1.2);
+    const viewYards = 100 / zoom;
+    let cam0 = ballAbs - viewYards * 0.42;
+    cam0 = Math.max(-8, Math.min(108 - viewYards, cam0));
     const toXY = (yardsX, yardsY) => {
-      // flip if away offense so they still go right visually? keep absolute home→away left→right
       const xAbs = play.side === "home" ? yardsX : 100 - yardsX;
       const yAbs = play.side === "home" ? yardsY : FIELD.width - yardsY;
       return {
-        x: marginX + (xAbs / 100) * fieldW,
+        x: marginX + ((xAbs - cam0) / viewYards) * fieldW,
         y: marginY + (yAbs / FIELD.width) * fieldH
       };
     };
 
     ctx.clearRect(0, 0, w, h);
-    // turf
-    ctx.fillStyle = "#1a5c2e";
+    ctx.imageSmoothingEnabled = false;
+    // Original pixel-art turf. Not a copy of any commercial game's field art.
+    const px = Math.max(2, Math.round(w / 240));
+    ctx.fillStyle = "#2f8a3a";
     ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = "#287a34";
+    for (let y = 0; y < h; y += px * 4) ctx.fillRect(0, y, w, px);
     // endzones
     const homeC = this.timeline.home.primary || "#2244aa";
     const awayC = this.timeline.away.primary || "#aa2222";
@@ -295,12 +307,21 @@
     ctx.fillRect(marginX + fieldW, marginY, fieldW * 0.1, fieldH);
     ctx.globalAlpha = 1;
 
-    // yard lines
-    ctx.strokeStyle = "rgba(255,255,255,0.35)";
-    ctx.lineWidth = 1;
-    for (let yrd = 0; yrd <= 100; yrd += 10) {
+    // yard lines and pixel numbers
+    ctx.strokeStyle = "rgba(236,255,236,0.85)";
+    ctx.lineWidth = Math.max(1, px);
+    for (let yrd = 0; yrd <= 100; yrd += 5) {
       const a = toXY(yrd, 0), b = toXY(yrd, FIELD.width);
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    }
+    ctx.fillStyle = "rgba(255,255,255,0.9)";
+    ctx.font = "bold " + Math.max(10, px * 5) + "px monospace";
+    ctx.textAlign = "center";
+    for (let yrd = 10; yrd <= 90; yrd += 10) {
+      const n = yrd <= 50 ? yrd : 100 - yrd;
+      const top = toXY(yrd, 8), bot = toXY(yrd, FIELD.width - 8);
+      ctx.fillText(String(n), top.x, top.y);
+      ctx.fillText(String(n), bot.x, bot.y);
     }
     // hashes
     ctx.strokeStyle = "rgba(255,255,255,0.2)";
@@ -314,31 +335,39 @@
 
     // routes faint
     ctx.save();
-    ctx.strokeStyle = "rgba(255,255,255,0.22)";
-    ctx.setLineDash([6, 6]);
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = "#7CFF6B";
+    ctx.setLineDash([]);
+    ctx.lineWidth = Math.max(2, px);
     form.routes.forEach((r) => {
       const a = toXY(r.a.x, r.a.y), b = toXY(r.b.x, r.b.y), c = toXY(r.c.x, r.c.y);
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.quadraticCurveTo(b.x, b.y, c.x, c.y); ctx.stroke();
     });
     ctx.restore();
 
-    // LOS
+    // Line of scrimmage and first-down line
     const losA = toXY(form.los, 0), losB = toXY(form.los, FIELD.width);
-    ctx.strokeStyle = "rgba(255,220,50,0.7)";
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#f4f7ff";
+    ctx.lineWidth = Math.max(2, px);
     ctx.beginPath(); ctx.moveTo(losA.x, losA.y); ctx.lineTo(losB.x, losB.y); ctx.stroke();
+    const fdYard = Math.max(0, Math.min(100, form.los + (play.distance || 10)));
+    const fdA = toXY(fdYard, 0), fdB = toXY(fdYard, FIELD.width);
+    ctx.strokeStyle = "#ffe14a";
+    ctx.beginPath(); ctx.moveTo(fdA.x, fdA.y); ctx.lineTo(fdB.x, fdB.y); ctx.stroke();
 
-    // players
-    const r = Math.max(5, w * 0.008);
+    // Original block players: helmet, body, legs. Jersey numbers stay readable.
+    const r = Math.max(4, px * 2);
     form.players.forEach((pl) => {
       const pt = toXY(pl.x, pl.y);
-      ctx.beginPath();
-      ctx.fillStyle = pl.team === "O" ? play.offColor : play.defColor;
-      ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
-      ctx.fill();
+      const color = pl.team === "O" ? play.offColor : play.defColor;
+      ctx.fillStyle = "#1a1a1a";
+      ctx.fillRect(pt.x - r, pt.y - r * 1.4, r * 2, r * 0.7);
+      ctx.fillStyle = color;
+      ctx.fillRect(pt.x - r, pt.y - r * 0.6, r * 2, r * 1.3);
+      ctx.fillStyle = "#f2f2f2";
+      ctx.fillRect(pt.x - r * 0.7, pt.y + r * 0.7, r * 0.5, r * 0.7);
+      ctx.fillRect(pt.x + r * 0.2, pt.y + r * 0.7, r * 0.5, r * 0.7);
       ctx.fillStyle = "#fff";
-      ctx.font = "bold " + Math.max(8, r) + "px sans-serif";
+      ctx.font = "bold " + Math.max(8, r) + "px monospace";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(String(pl.n), pt.x, pt.y);

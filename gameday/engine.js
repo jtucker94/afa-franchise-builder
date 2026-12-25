@@ -401,10 +401,15 @@
     // 4th down decision
     if (state.down === 4) {
       const fgRange = state.yardline >= 60 && state.weather.wind < 15; // rough
-      const go = goForIt({
+      const forced = (opts.fourthOverrides && opts.fourthOverrides[state.playIndex])
+        || (opts.coachSide === side ? opts.fourthDefault : null);
+      let go = goForIt({
         sit, plan: off.plan, phil: off.phil, coachTend: off.coachTend, rng,
         scoreDiff: scoreOff - scoreDef
       });
+      if (forced === "go") go = true;
+      if (forced === "punt") return resolvePunt(state, teams, side);
+      if (forced === "fg") return resolveFieldGoal(state, teams, side);
       if (!go) {
         if (fgRange && state.yardline >= 65) return resolveFieldGoal(state, teams, side);
         return resolvePunt(state, teams, side);
@@ -413,6 +418,11 @@
 
     const offOverride = opts && opts.callOverrides && opts.callOverrides[state.playIndex];
     const defOverride = opts && opts.defCallOverrides && opts.defCallOverrides[state.playIndex];
+    if (opts && (opts.forceCall === "spike" || opts.forceCall === "kneel") && opts.coachSide === side) {
+      const forcedClock = opts.forceCall;
+      opts.forceCall = null;
+      return makeClockPlay(state, side, forcedClock);
+    }
     const offCall = selectOffenseCall({
       sit, plan: off.plan, phil: off.phil, coachTend: off.coachTend, rng,
       override: offOverride && offOverride.off
@@ -620,7 +630,7 @@
   function makeClockPlay(state, side, offCall) {
     return finalizePlay(state, {
       side, offCall, defCall: "cover3", kind: "clock", yards: 0, complete: false,
-      label: "Spike", participants: { qb: null }, key: false,
+      label: offCall === "kneel" ? "Kneel" : "Spike", participants: { qb: null }, key: false,
       preYardline: state.yardline, postYardline: state.yardline,
       down: state.down + 1, distance: state.distance, firstDown: false,
       turnover: false, touchdown: false, score: false
@@ -724,7 +734,23 @@
     // scoring
     if (play.touchdown) {
       if (side === "home") state.homeScore += 6; else state.awayScore += 6;
-      // PAT
+      // PAT or coached 2-point try
+      const coach = state.coachOpts || {};
+      const two = (coach.patOverrides && coach.patOverrides[play.playIndex] === "two")
+        || (coach.coachSide === side && coach.patDefault === "two");
+      if (two) {
+        const madeTwo = state.rng() < 0.48;
+        if (madeTwo) {
+          if (side === "home") state.homeScore += 2; else state.awayScore += 2;
+        }
+        play.pat = false;
+        play.twoPoint = madeTwo;
+        play.points = madeTwo ? 8 : 6;
+        play.label = madeTwo ? "TOUCHDOWN · 2-PT GOOD" : "TOUCHDOWN · 2-PT NO GOOD";
+        state.momentum += side === "home" ? 18 : -18;
+        state.changeOfPossession = true;
+        state.pendingKickoff = side;
+      } else {
       const pat = state.rng() < 0.94;
       if (pat) {
         if (side === "home") state.homeScore += 1; else state.awayScore += 1;
@@ -740,6 +766,7 @@
       state.momentum += side === "home" ? 18 : -18;
       state.changeOfPossession = true;
       state.pendingKickoff = side;
+      }
     } else if (play.safety) {
       if (side === "home") state.awayScore += 2; else state.homeScore += 2;
       play.points = -2;
@@ -1007,6 +1034,66 @@
   }
 
   function simulateGame(homeInput, awayInput, opts) {
+    const it = runGame(homeInput, awayInput, opts || {});
+    let step = it.next();
+    while (!step.done) step = it.next(null);
+    return step.value;
+  }
+
+  function createLiveGame(homeInput, awayInput, opts) {
+    opts = Object.assign({}, opts || {}, { liveCoaching: true, timeline: false });
+    const it = runGame(homeInput, awayInput, opts);
+    let cursor = it.next();
+    const live = {
+      opts: opts,
+      pending: null,
+      done: false,
+      result: null,
+      plays: [],
+      situation: null
+    };
+    function absorb() {
+      while (!cursor.done) {
+        const value = cursor.value;
+        if (value && value.type === "decision") {
+          live.pending = value;
+          live.situation = value.situation;
+          return value;
+        }
+        if (value && value.type === "play") {
+          live.plays.push(value.play);
+          live.situation = value.situation;
+        }
+        cursor = it.next();
+      }
+      live.done = true;
+      live.pending = null;
+      live.result = cursor.value;
+      live.plays = (live.result && live.result.plays) || live.plays;
+      return { type: "done", result: live.result };
+    }
+    live.advance = function () {
+      if (live.done) return { type: "done", result: live.result };
+      if (live.pending) return live.pending;
+      return absorb();
+    };
+    live.decide = function (choice) {
+      if (!live.pending) return live.advance();
+      live.pending = null;
+      cursor = it.next(choice || null);
+      return absorb();
+    };
+    live.callTimeout = function () { opts.pendingTimeout = true; };
+    live.callSpike = function () { opts.forceCall = "spike"; };
+    live.callKneel = function () { opts.forceCall = "kneel"; };
+    live.timeouts = function () {
+      return { home: opts._timeoutsHome, away: opts._timeoutsAway };
+    };
+    absorb();
+    return live;
+  }
+
+  function* runGame(homeInput, awayInput, opts) {
     opts = opts || {};
     const rng = createRng(opts.seed);
     const home = packageTeam(homeInput, rng);
@@ -1054,7 +1141,9 @@
       homeWinPct: opts.homeWinPct != null ? opts.homeWinPct : 0.5,
       stakes: opts.stakes != null ? opts.stakes : 0.5,
       rival: !!opts.rival,
-      pendingKickoff: null, changeOfPossession: false
+      pendingKickoff: null, changeOfPossession: false,
+      timeoutsHome: 3, timeoutsAway: 3,
+      coachOpts: opts
     };
 
     // Opening kickoff
@@ -1072,6 +1161,7 @@
       ko.wpAfter = state.wp; ko.momentumAfter = state.momentum;
       ko.clockAfter = state.clock;
       state.plays.push(ko);
+      if (opts.liveCoaching) yield { type: "play", play: ko, situation: snapshotState(state) };
     }
 
     const injuries = [];
@@ -1083,6 +1173,8 @@
         state.clock = 900;
         state.openingPlay = 0;
         if (state.quarter === 3) {
+          state.timeoutsHome = 3;
+          state.timeoutsAway = 3;
           // halftime — reverse possession of kickoff (loser of OT coin not needed)
           const kicking = state.plays[0] && state.plays[0].recvSide === "home" ? "home" : "away";
           const recv = kicking === "home" ? "away" : "home";
@@ -1098,6 +1190,7 @@
           ko.wpAfter = state.wp; ko.momentumAfter = state.momentum;
           ko.clockAfter = state.clock;
           state.plays.push(ko);
+          if (opts.liveCoaching) yield { type: "play", play: ko, situation: snapshotState(state) };
         }
         // Injury roll at half / end Q2
         if (opts.injuries !== false && root.AFASystems && root.AFASystems.injuries && state.quarter === 3) {
@@ -1109,7 +1202,27 @@
         }
       }
 
-      const play = resolvePlay(state, teams, state.possession, opts);
+      if (opts.liveCoaching && opts.coachSide === state.possession && state.down === 4
+          && !(opts.fourthOverrides && opts.fourthOverrides[state.playIndex])) {
+        const choice = yield {
+          type: "decision", kind: "fourth", playIndex: state.playIndex,
+          situation: snapshotState(state), label: situationLabel(state)
+        };
+        if (choice === "go" || choice === "punt" || choice === "fg") {
+          opts.fourthOverrides = opts.fourthOverrides || {};
+          opts.fourthOverrides[state.playIndex] = choice;
+        }
+      }
+      let play = resolvePlay(state, teams, state.possession, opts);
+      if (opts.liveCoaching && play.touchdown && opts.coachSide === play.side
+          && !(opts.patOverrides && opts.patOverrides[play.playIndex])) {
+        const choice = yield {
+          type: "decision", kind: "pat", playIndex: play.playIndex,
+          situation: snapshotState(state), label: situationLabel(state), play: play
+        };
+        opts.patOverrides = opts.patOverrides || {};
+        opts.patOverrides[play.playIndex] = choice === "two" ? "two" : "kick";
+      }
       if (opts.keyMomentResolver && isDecisionPoint(play, state) && !play._resolved) {
         // Allow host to inject override for this playIndex — re-resolve once
         const decision = opts.keyMomentResolver({
@@ -1126,8 +1239,29 @@
           continue;
         }
       }
+      const lateClock = (state.quarter === 2 || state.quarter === 4 || state.quarter === 5) && state.clock <= 300;
+      if (opts.pendingTimeout && opts.coachSide) {
+        if (opts.coachSide === "home" && state.timeoutsHome > 0) state.timeoutsHome -= 1;
+        else if (opts.coachSide === "away" && state.timeoutsAway > 0) state.timeoutsAway -= 1;
+        opts.pendingTimeout = false;
+        play.label = (play.label || "Play") + " · timeout";
+        play._clockBurn = 0;
+      } else if (opts.timeoutBudget > 0 && opts.coachSide === state.possession && lateClock) {
+        if (opts.coachSide === "home" && state.timeoutsHome > 0) state.timeoutsHome -= 1;
+        if (opts.coachSide === "away" && state.timeoutsAway > 0) state.timeoutsAway -= 1;
+        opts.timeoutBudget -= 1;
+        play.label = (play.label || "Play") + " · timeout";
+        play._clockBurn = 0;
+      }
       applyPlay(state, play, teams);
+      play.timeoutsHome = state.timeoutsHome;
+      play.timeoutsAway = state.timeoutsAway;
+      opts._timeoutsHome = state.timeoutsHome;
+      opts._timeoutsAway = state.timeoutsAway;
       if (opts.onPlay) opts.onPlay(play, state);
+      if (opts.liveCoaching) {
+        yield { type: "play", play: play, situation: snapshotState(state) };
+      }
     }
 
     // Overtime. A leftover tie is kept only rarely: about 0–2 per 272-game NFL season.
@@ -1201,6 +1335,8 @@
     if (opts.timeline !== false) result.timeline = buildTimeline(result);
     return result;
   }
+
+  // runGame is a generator; simulateGame drives it with staff decisions.
 
   function snapshotState(state) {
     return {
@@ -1374,6 +1510,9 @@
       quarter: p.quarter,
       clockBefore: p.clockBefore,
       clockAfter: p.clockAfter,
+      timeoutsHome: p.timeoutsHome,
+      timeoutsAway: p.timeoutsAway,
+      driveId: p.driveId,
       homeScore: p.homeScore,
       awayScore: p.awayScore,
       wpAfter: p.wpAfter,
@@ -1442,7 +1581,7 @@
     createRng, hashSeed, mulberry32,
     evolveChemistry, chemistryPoints, chemistryMult,
     schemeFitBonus, rosterSchemeFit,
-    simulateGame, simulateWeek, buildTimeline, settleTiedScore,
+    simulateGame, createLiveGame, simulateWeek, buildTimeline, settleTiedScore,
     makeDemoRoster, depthChart, unitOvr, ovrOf, rpsDelta,
     clockFmt
   };

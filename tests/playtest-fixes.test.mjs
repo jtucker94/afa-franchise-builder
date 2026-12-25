@@ -45,6 +45,21 @@ for (let i = 0; i < 2720; i++) {
 }
 check(ties >= 10 && ties <= 120, "tie rate " + ties + " over 2720 tied arrivals is outside about 0-2 per season");
 check(settle(24, 17, rnd, 0).stayedTied === false, "a decided game was turned into a tie");
+check(typeof sandbox.AFAGameDay.createLiveGame === "function", "live game coach API missing");
+const liveHome = { id: "h", name: "Home", abbr: "HOM", primary: "#2244aa", secondary: "#fff", roster: sandbox.AFAGameDay.makeDemoRoster(3, 80) };
+const liveAway = { id: "a", name: "Away", abbr: "AWY", primary: "#aa2222", secondary: "#fff", roster: sandbox.AFAGameDay.makeDemoRoster(4, 78) };
+const live = sandbox.AFAGameDay.createLiveGame(liveHome, liveAway, { seed: 21, coachSide: "home", injuries: false });
+check(live.pending && (live.pending.kind === "fourth" || live.pending.kind === "pat"), "live watch did not pause for a coaching call");
+let liveGuard = 0;
+while (!live.done && liveGuard++ < 90) {
+  if (live.pending && live.pending.kind === "fourth") live.decide("punt");
+  else if (live.pending && live.pending.kind === "pat") live.decide("kick");
+  else live.advance();
+}
+check(live.done && live.result && live.result.plays.length > 20, "live coached game did not finish");
+const appLive = app;
+check(appLive.includes("data-live-fourth") && appLive.includes("createLiveGame"), "game day does not offer in-game coaching calls");
+check(appLive.includes("btn-watch-pbp") && appLive.includes("Drive summaries"), "game viewer is missing play-by-play or drive summaries");
 
 if (failures.length) {
   console.error("FAILED " + failures.length);

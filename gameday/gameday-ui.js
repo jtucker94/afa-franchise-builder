@@ -246,12 +246,14 @@
 
   function updateScorebug(node, hud, final) {
     if (!hud) return;
+    const poss = hud.possession === "away" ? hud.away.abbr : hud.home.abbr;
+    const spot = hud.ballSpot != null ? hud.ballSpot : hud.yardline;
     node.innerHTML = '<div class="team"><i class="swatch" style="background:' + hud.home.primary + '"></i>'
-      + hud.home.abbr + " <b>" + hud.homeScore + "</b></div>"
+      + hud.home.abbr + " <b>" + hud.homeScore + "</b> <small>TO " + (hud.timeoutsHome != null ? hud.timeoutsHome : 3) + "</small></div>"
       + '<div class="team"><i class="swatch" style="background:' + hud.away.primary + '"></i>'
-      + hud.away.abbr + " <b>" + hud.awayScore + "</b></div>"
+      + hud.away.abbr + " <b>" + hud.awayScore + "</b> <small>TO " + (hud.timeoutsAway != null ? hud.timeoutsAway : 3) + "</small></div>"
       + '<div class="meta">' + (final ? "FINAL" : ("Q" + hud.quarter + " " + GD.clockFmt(hud.clock || 0)
-        + " · " + hud.down + "&" + hud.distance)) + "</div>";
+        + " · " + hud.down + "&" + hud.distance + " · ball " + spot + " · " + poss + " ball")) + "</div>";
   }
 
   function paintDrive(driveEl, result) {
