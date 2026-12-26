@@ -164,7 +164,10 @@
       const ovr = Math.round(clamp(68 + r() * 22 + gauss(r) * 3, 62, 92));
       const style = STYLES[Math.floor(r() * STYLES.length)];
       const age = Math.round(38 + r() * 28);
-      out.push(createCoach({ id, name, ovr, style, age }, { seed: hash(id) }));
+      const coach = createCoach({ id, name, ovr, style, age }, { seed: hash(id) });
+      coach.generated = true;
+      coach.simulated = true;
+      out.push(coach);
     }
     return out;
   }

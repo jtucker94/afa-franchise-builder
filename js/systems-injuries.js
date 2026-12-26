@@ -233,7 +233,6 @@
               p.onIR = false;
               p.currentInjury = null;
               p.gamesSinceReturn = 0;
-              teamIR.designationsUsed = used + 1;
               teamIR.playerReturns[p.id] = perPlayer + 1;
               activated.push(p.id);
               // Partial rating recovery from major dip

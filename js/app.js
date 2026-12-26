@@ -82,7 +82,7 @@
 
   function freshState() {
     return {
-      version: "0.1.55",
+      version: "0.1.56",
       phase: "menu",
       mode: null,
       userTeamId: null,
@@ -256,7 +256,7 @@
     });
     return AFADraft.clashesWithAny(p, owned);
   }
-  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.55";
+  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.56";
   let saveTimer = null;
   let saveQueued = false;
   function save(opts) {
@@ -310,7 +310,7 @@
       }
       if (!saved) {
         console.warn("AFA save failed", lastErr);
-        if (!save._warned) { save._warned = true; try { toast("Save failed: browser storage is full. Progress since the last save may be lost."); } catch (e) {} }
+        try { toast("Save failed: browser storage is full. Progress since the last save may be lost."); } catch (e) {}
       }
     } catch (e) { console.warn("AFA save error", e); }
   }
@@ -2630,6 +2630,11 @@
       state.expiringIds = expired.map((p) => p.id);
       state.salaryCap = AFASeasonIntegrity.growCap(state.salaryCap || AFA_CAP);
     }
+    if (state.morale) {
+      Object.keys(state.morale).forEach((tid) => {
+        state.morale[tid] = Math.round(clubMorale(tid) * 0.5 + 55 * 0.5);
+      });
+    }
     logTransaction("rollover", "Simulated cap is now " + formatMoney(state.salaryCap) + ". Contracts ticked down one year.");
   }
 
@@ -2774,6 +2779,15 @@
       });
       // Coach fired/retired → hire from FA coach pool (carousel)
       if (out.coachStatus === "fired" || out.coachStatus === "retired") {
+        const outgoing = state.dynasty.coaches[t.id];
+        if (outgoing && outgoing.id) {
+          state.coachPool = (state.coachPool || []).concat([outgoing]);
+        }
+        if (t.id === state.userTeamId) {
+          delete state.coachAssign[t.id];
+          toast("Your head coach is gone. Hire a replacement from the carousel.");
+          return;
+        }
         const next = hireReplacementCoach(t.id, year);
         syncCoachToDynasty(t.id, next);
         if (window.AFAStadiums && state.stadiums && state.stadiums[t.id] && out.coachStatus === "fired") {
@@ -4043,7 +4057,8 @@
       bonus = coach ? (coach.ovr - 80) * 0.28 : 0;
     }
     const moraleNudge = (clubMorale(teamId) - 60) * 0.04;
-    return avg * 0.68 + star * 0.28 + bonus + moraleNudge;
+    // Star is already inside the top-22 average. A small extra weight keeps a franchise player visible without double-counting him.
+    return avg * 0.86 + star * 0.08 + bonus + moraleNudge;
   }
 
   function ensurePlayerSeasonStats(pid) {
@@ -4167,7 +4182,7 @@
       const seed = (state.seasonYear || 2026) + "-W" + state.week + "-" + g.home + "-" + g.away;
       g.injuries = [].concat(rollInjuriesForTeam(g.home, seed), rollInjuriesForTeam(g.away, seed));
       const Inj = window.AFASystems && window.AFASystems.injuries;
-      if (Inj) [g.home, g.away].forEach((tid) => Inj.advanceWeek(rosterOf(tid), ensureTeamIR(tid), { week: state.week }));
+      if (Inj) { /* recovery advances when the league week turns, not in the injuring game */ }
     } catch (e) { console.warn("legacy sim accrue", e); }
     try {
       if (window.AFAStadiums && state.stadiums && state.stadiums[g.home]) {
@@ -4280,7 +4295,6 @@
           const p = playerById(ev.playerId);
           if (p) Inj.applyInjury(p, ev, ensureTeamIR(tid));
         });
-        [g.home, g.away].forEach((tid) => Inj.advanceWeek(rosterOf(tid), ensureTeamIR(tid), { week: state.week }));
       }
     } catch (e) { console.warn("injury apply", e); }
 
@@ -4338,8 +4352,12 @@
       });
       const focus = state.trainingFocus && state.trainingFocus[tid];
       if (focus) {
-        const trainee = rosterOf(tid).find((p) => p.pos === focus && !p.onIR);
+        if (!state.trainingSeason) state.trainingSeason = {};
+        const seasonKey = String(state.seasonYear || 2027);
+        if (!state.trainingSeason[seasonKey]) state.trainingSeason[seasonKey] = {};
+        const trainee = rosterOf(tid).find((p) => p.pos === focus && !p.onIR && !state.trainingSeason[seasonKey][p.id]);
         if (trainee && typeof trainee.ovr === "number") {
+          state.trainingSeason[seasonKey][trainee.id] = true;
           const before = trainee.ovr;
           trainee.ovr = Math.min(99, trainee.ovr + 1);
           if (trainee.ovrBase != null) trainee.ovr = Math.max(trainee.ovrBase - 3, Math.min(trainee.ovrBase + 3, trainee.ovr));
@@ -4406,8 +4424,6 @@
       });
     } catch (e) { console.warn("endSeasonRecalibrate", e); }
     try {
-      // Heal before postseason so playoff games aren't played with emptied IR rosters
-      clearLeagueInjuries();
       if (!state.playoffs || state.playoffs.year !== state.seasonYear) runPlayoffs();
       dynastyEndSeason();
       stadiumOffseason();
@@ -4424,9 +4440,12 @@
         });
       }
       // Re-anchor ratings toward founding ovrBase so attrition doesn't crater PPG
+      const seasonsIn = Math.max(1, (state.seasonYear || 2027) - 2026);
+      const pull = [0.65, 0.45, 0.25, 0.10, 0][Math.min(4, seasonsIn - 1)];
+      const band = 5 + Math.min(6, seasonsIn);
       allPlayersList().forEach((p) => {
         if (p.ovrBase != null && typeof p.ovr === "number") {
-          p.ovr = Math.round(p.ovr * 0.35 + p.ovrBase * 0.65);
+          p.ovr = Math.round(p.ovr * (1 - pull) + p.ovrBase * pull);
         }
         if (window.AFAFranchise) {
           const swing = AFAFranchise.offseasonChange(p);
@@ -4440,7 +4459,7 @@
         if (p.maddenAnchor != null && typeof p.ovr === "number") {
           let gap = p.ovr - p.maddenAnchor;
           if (Math.abs(gap) > 3) gap = Math.round(gap / 2);
-          gap = Math.max(-5, Math.min(5, gap));
+          gap = Math.max(-band, Math.min(band, gap));
           p.ovr = Math.max(40, Math.min(99, p.maddenAnchor + gap));
         }
         // The post-offseason overall is next season's anchor (Madden-style yearly update).
@@ -4516,6 +4535,7 @@
         break;
       }
       state.week += 1;
+      advanceInjuryWeek();
       guard += 1;
     }
     save();
@@ -4523,6 +4543,12 @@
     shopCpuWeek();
     ui.hubTab = state.seasonDone ? "standings" : "slate";
     renderHub();
+  }
+
+  function advanceInjuryWeek() {
+    const Inj = window.AFASystems && window.AFASystems.injuries;
+    if (!Inj) return;
+    TEAMS.forEach((t) => Inj.advanceWeek(rosterOf(t.id), ensureTeamIR(t.id), { week: state.week }));
   }
 
   function simWeek() {
@@ -4537,6 +4563,7 @@
       toast("Regular season complete. Grades recalibrated from season stats.");
     } else {
       state.week += 1;
+      advanceInjuryWeek();
       toast("Week " + (state.week - 1) + " is final.");
     }
     try { noteWeekStorylines(); } catch (e) { console.warn("storylines", e); }
@@ -4563,7 +4590,7 @@
           if (state.week >= SEASON_WEEKS) {
             state.seasonDone = true;
             endSeasonRecalibrate();
-          } else state.week += 1;
+          } else { state.week += 1; advanceInjuryWeek(); }
           n++;
         }
         save();
@@ -5042,7 +5069,7 @@
     }).join("");
     const positions = ["QB", "RB", "WR", "TE", "OT", "DE", "CB", "LB"];
     return `<div class="desk-page">
-      <p class="help">Weekly progression is simulated from this save. Training focus nudges one healthy player at that position after a game. Ratings stay anchored to the sourced Madden number. No new real-world ratings were invented.</p>
+      <p class="help">Weekly progression is simulated from this save. Training focus can raise one player once per season. The pull back toward the founding rating fades over five seasons. No new real-world ratings were invented.</p>
       ${ageCurveHTML()}
       <div class="train-grid">${positions.map((pos) => `<button type="button" class="btn btn-sm ${focus === pos ? "btn-primary" : ""}" data-train="${pos}">${pos}</button>`).join("")}</div>
       <p class="help">Current focus: ${focus || "none"}.</p>
@@ -5522,7 +5549,7 @@
     const interview = `<div class="panel" style="margin-top:12px"><div class="panel-h"><strong>Coaching carousel · interview board</strong><span class="help">${(state.coachPool || []).length} FA HCs</span></div>
       <div class="panel-b" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px">
         ${avail.map((c) => `<div class="dyn-card" style="padding:10px">
-          <strong>${c.name}</strong> <span class="help">OVR ${c.ovr} · age ${c.age || "?"}</span>
+          <strong>${c.name}</strong>${c.generated || c.simulated ? " · Simulated coach" : ""} <span class="help">OVR ${c.ovr} · age ${c.age || "?"}</span>
           <div class="help">${c.offScheme || ""} / ${c.defScheme || ""}</div>
           <div class="help">Pass ${c.tendencies && c.tendencies.passRate != null ? Math.round(c.tendencies.passRate * 100) + "%" : "—"} · 4th ${c.tendencies && c.tendencies.goRate4th != null ? Math.round(c.tendencies.goRate4th * 100) + "%" : "—"}</div>
           <button class="btn btn-sm btn-primary" data-interview-hire="${c.id}" ${team.id !== state.userTeamId ? "disabled" : ""}>Interview & hire</button>
@@ -6026,6 +6053,7 @@
       week.forEach((g) => { if (!g.played) simGame(g); });
       if (state.week >= SEASON_WEEKS) { state.seasonDone = true; endSeasonRecalibrate(); break; }
       state.week += 1;
+      advanceInjuryWeek();
       guard += 1;
       try { shopCpuWeek(); } catch (e) {}
     }
