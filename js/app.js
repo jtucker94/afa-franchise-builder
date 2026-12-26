@@ -82,7 +82,7 @@
 
   function freshState() {
     return {
-      version: "0.1.53",
+      version: "0.1.54",
       phase: "menu",
       mode: null,
       userTeamId: null,
@@ -99,8 +99,8 @@
       seasonDone: false,
       draftIntroSeen: false,
       seasonStarted: false,
-      clockLimit: 15,
-      clockPaused: false,
+      clockLimit: 0,
+      clockPaused: true,
       seasonYear: 2027,
       draftYear: 2027,
       ownedPicks: [],
@@ -256,7 +256,7 @@
     });
     return AFADraft.clashesWithAny(p, owned);
   }
-  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.53";
+  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.54";
   let saveTimer = null;
   let saveQueued = false;
   function save(opts) {
@@ -961,7 +961,7 @@
     const mount = $("save-slots");
     if (!mount) return;
     readActiveSlot();
-    mount.innerHTML = `<p class="help">Slot 1 is the original save key <code>afa-gm-franchise-builder-v029</code>. Other slots stay beside it.</p>
+    mount.innerHTML = `<p class="help">Slot 1 keeps your original league. Slots 2 and 3 are separate saves.</p>
       <div class="slot-grid">${[1, 2, 3].map((n) => `<button type="button" class="btn ${n === activeSlot ? "btn-primary" : ""}" data-slot="${n}">Slot ${n}<span>${esc(slotSummary(n))}</span></button>`).join("")}</div>
       <div class="btn-row">
         <button type="button" class="btn" id="btn-backup-save">Backup current slot</button>
@@ -1798,6 +1798,9 @@
     lastPickKeeperId = res.keeperId || null;
     if (res.reason === "owned" && res.draft) state.board = res.draft.board;
     if (!res.ok) return false;
+    ui.query = "";
+    const searchBox = $("search-players");
+    if (searchBox) searchBox.value = "";
     if (res.reason !== "idempotent") {
       state.board = res.draft.board;
       state.rosters = res.draft.rosters;
@@ -1909,6 +1912,7 @@
   }
 
   function simDraftRemaining() {
+    if (!window.confirm("Simulate every remaining pick? This finishes the founding draft.")) return;
     // Big Sim Draft: fill every remaining pick for every club
     if (state.mode === "single" && state.userTeamId) {
       TEAMS.forEach((t) => { state.desks[t.id] = "auto"; });
@@ -3585,6 +3589,7 @@
       simToManual();
     };
     $("btn-auto-rest").onclick = () => {
+      if (!window.confirm("Finish the remaining picks automatically?")) return;
       if (state.mode === "single" && state.userTeamId) {
         state.desks[state.userTeamId] = "auto";
         TEAMS.forEach((t) => { if (t.id !== state.userTeamId) state.desks[t.id] = "auto"; });
@@ -4254,12 +4259,12 @@
       id: row.id || row.playerId,
       name: row.name,
       pos: row.pos,
-      passYd: row.passYds || row.passYd || row.py,
-      rushYd: row.rushYds || row.rushYd || row.ry,
-      recYd: row.recYds || row.recYd || row.recy,
-      passTd: row.passTd || row.ptd,
-      rushTd: row.rushTd,
-      recTd: row.recTd
+      passYd: row.passYds || row.passYd || row.passing_yards || row.py,
+      rushYd: row.rushYds || row.rushYd || row.rushing_yards || row.ry,
+      recYd: row.recYds || row.recYd || row.receiving_yards || row.recy,
+      passTd: row.passTd || row.passing_tds || row.ptd,
+      rushTd: row.rushTd || row.rushing_tds,
+      recTd: row.recTd || row.receiving_tds
     }))) : [];
     if (!isPlayoff) {
       foldStatLines(result.playerStatLines && result.playerStatLines.home);
@@ -4607,6 +4612,8 @@
     if (window.AFAHubMenu) { try { AFAHubMenu.sync(ui.hubTab); } catch (e) {} }
 
     const body = $("hub-body");
+    if (body) body.scrollTop = 0;
+    window.scrollTo(0, 0);
     if (ui.hubTab === "home") body.innerHTML = renderLeagueHomeHTML(vt);
     else if (ui.hubTab === "culture") body.innerHTML = renderCultureHTML(vt);
     else if (ui.hubTab === "standings") body.innerHTML = renderStandingsHTML();
@@ -5164,7 +5171,7 @@
     const current = stages[idx];
     const team = teamById(viewTeamId()) || TEAMS[0];
     return `<div class="desk-page">
-      <p class="help">Draft stage list for Tuck to rename or reorder in js/offseason-stages.js. The offseason is the main draw once the season ends.</p>
+      <p class="help">Simulated offseason. Advance each stage in order.</p>
       <ol class="stage-list">${stages.map((stage, i) => `<li${i === idx ? " class=\"on\"" : ""}>${esc(stage.label)}${i < idx ? " · done" : i === idx ? " · current" : ""}</li>`).join("")}</ol>
       <p>Current stage: <b>${current ? esc(current.label) : "—"}</b>${state.seasonDone ? "" : ". The regular season is still open."}</p>
       <section class="panel"><div class="panel-h"><strong>${current ? esc(current.label) : "Offseason"}</strong><span class="help">Simulated</span></div>
@@ -5552,8 +5559,8 @@
     const shown = liveWatch && liveWatch.shown ? liveWatch.shown : 0;
     const chunk = (live.plays || []).slice(shown);
     g.live = !live.done;
-    g.hs = sit.homeScore || 0;
-    g.as = sit.awayScore || 0;
+    g.hs = sit.homeScore != null ? sit.homeScore : 0;
+    g.as = sit.awayScore != null ? sit.awayScore : 0;
     g.pbp = (live.plays || []).slice();
     const plays = chunk.length ? chunk : g.pbp;
     g.timeline = window.AFAGameDay && AFAGameDay.buildTimeline ? AFAGameDay.buildTimeline({
@@ -5614,6 +5621,7 @@
       patDefault: g.coachCalls && g.coachCalls.patDefault
     });
     liveWatch = { game: g, live: live, shown: 0 };
+    if (!live.done && !live.pending && live.advance) live.advance();
     if (live.done) return finishLiveWatch();
     syncLiveGameView(g, live);
     return g;
@@ -5729,6 +5737,29 @@
     renderHub();
   }
 
+  function liveCallAllowed(kind, sit) {
+    sit = sit || {};
+    const late = (sit.quarter === 2 || sit.quarter === 4 || sit.quarter === 5) && (sit.clock | 0) <= 120;
+    if (kind === "spike") return late && (sit.clock | 0) > 0;
+    if (kind === "kneel") {
+      const mine = coachSideForGame(liveWatch && liveWatch.game);
+      const lead = mine === "home" ? (sit.homeScore || 0) > (sit.awayScore || 0) : (sit.awayScore || 0) > (sit.homeScore || 0);
+      return late && lead;
+    }
+    return true;
+  }
+
+  function livePlayFeedHTML(g) {
+    const plays = (g && g.pbp) || [];
+    if (!plays.length) return `<p class="help">The opening kickoff will land here.</p>`;
+    const rows = plays.slice(-12).map((p) => {
+      const club = teamById(p.side === "away" ? g.away : g.home);
+      const text = String(p.label || p.kind || "Play").replace(/\s+/g, " ");
+      return `<li><b>${club ? club.abbr : ""}</b> Q${p.quarter || 1} · ${esc(text)} · ${p.awayScore != null ? p.awayScore : ""}–${p.homeScore != null ? p.homeScore : ""}</li>`;
+    }).join("");
+    return `<div class="play-log"><h4>Play feed <span class="sim-tag">Simulated</span></h4><ol>${rows}</ol></div>`;
+  }
+
   function scorebugHTML(g) {
     const home = teamById(g.home), away = teamById(g.away);
     const last = (g.pbp && g.pbp.length) ? g.pbp[g.pbp.length - 1] : null;
@@ -5787,14 +5818,17 @@
       } else {
         buttons = `<button class="btn btn-sm" data-live-continue type="button">Continue</button>`;
       }
-      return `<section class="panel coach-calls live-coach"><div class="panel-h"><strong>On the sideline</strong><span class="help">Simulated</span></div>
+      const liveGame = liveWatch.game;
+      const opp = liveGame ? (liveGame.home === (state.userTeamId || team.id) ? teamById(liveGame.away) : teamById(liveGame.home)) : null;
+      return `<section class="panel coach-calls live-coach"><div class="panel-h"><strong>${opp ? esc(displayName(opp)) : "On the sideline"} · ${liveGame ? ((liveGame.as || 0) + "–" + (liveGame.hs || 0)) : ""}</strong><span class="help">Q${sit.quarter || 1} · Simulated</span></div>
         <div class="panel-b">
           <p class="help">${esc(label)} · ${pending ? (pending.kind === "pat" ? "Touchdown. Choose the try." : "Fourth down. Choose the call.") : "Game in progress."}</p>
           <div class="btn-row">${buttons}
             <button class="btn btn-sm" data-live-timeout type="button">Timeout</button>
-            <button class="btn btn-sm" data-live-spike type="button">Spike</button>
-            <button class="btn btn-sm" data-live-kneel type="button">Kneel</button>
+            ${liveCallAllowed("spike", sit) ? `<button class="btn btn-sm" data-live-spike type="button">Spike</button>` : ""}
+            ${liveCallAllowed("kneel", sit) ? `<button class="btn btn-sm" data-live-kneel type="button">Kneel</button>` : ""}
           </div>
+          ${livePlayFeedHTML(liveWatch.game)}
         </div></section>`;
     }
     const next = nextGameFor(state.userTeamId || team.id);
@@ -6383,7 +6417,12 @@
   }
 
   function renderSigningsHTML(team) {
-    const fa = window.AFASort ? AFASort.sort((state.fa || []).map(playerById).filter(Boolean), "free-agents", "ovr", "desc") : (state.fa || []).map(playerById).filter(Boolean);
+    if (ui.faPos == null) ui.faPos = "ALL";
+    if (ui.faQuery == null) ui.faQuery = "";
+    let fa = (state.fa || []).map(playerById).filter(Boolean);
+    if (ui.faPos !== "ALL") fa = fa.filter((p) => p.pos === ui.faPos);
+    if (ui.faQuery) fa = fa.filter((p) => String(p.name || "").toLowerCase().includes(ui.faQuery));
+    fa = window.AFASort ? AFASort.sort(fa, "free-agents", "ovr", "desc") : fa;
     const top = fa[0];
     const bid = top && window.AFAFranchise ? AFAFranchise.faChoice(top, TEAMS.filter((t) => t.id !== team.id).slice(0, 6).map((t) => ({
       teamId: t.id,
@@ -6398,13 +6437,15 @@
               <td class="${ovrClass(p.ovr)}">${p.ovr}</td>
               <td class="name-col" data-profile="${p.id}"><span class="jersey">#${jerseyNum(p)}</span> ${p.name}</td>
               <td><span class="pos-pill pos-${p.pos}">${p.pos}</span></td>
-              <td>${p.age} <button class="btn btn-sm btn-primary" data-sign="${p.id}" ${canSign ? "" : "disabled"}>Sign</button></td>
+              <td>${p.age}</td></tr><tr class="fa-sign-row"><td colspan="4"><button class="btn btn-sm btn-primary" data-sign="${p.id}" ${canSign ? "" : "disabled"}>Sign ${esc(p.name)}</button></td>
             </tr>`);
     const mine = playerTable("signing-roster", rosterOf(team.id), [["ovr", "OVR"], ["name", "Player"], ["pos", "Pos"], ["age", "Age"]], (p) => `<tr data-scout="${p.id}" data-player-id="${p.id}"><td class="${ovrClass(p.ovr)}">${p.ovr}</td><td class="name-col" data-profile="${p.id}">${p.name}</td><td><span class="pos-pill pos-${p.pos}">${p.pos}</span></td><td>${p.age}</td></tr>`);
     return `<div class="sign-grid">
       <div class="panel">
         <div class="panel-h"><strong>Free agents</strong><span>${fa.length} available</span></div>
         <div class="panel-b">
+          <div class="chips">${["ALL"].concat(POSITIONS).map((pos) => `<button type="button" class="chip ${ui.faPos === pos ? "on" : ""}" data-fa-pos="${pos}">${pos}</button>`).join("")}</div>
+          <input id="fa-search" type="search" placeholder="Search free agents" value="${esc(ui.faQuery || "")}">
           <p class="help">${canSign ? "Sign a player to " + displayName(team) + ". Cap room " + formatMoney(Math.max(0, (state.salaryCap || AFA_CAP) - teamCapHit(team.id))) + (teamDead(team.id) ? " including " + formatMoney(teamDead(team.id)) + " dead money." : ".") + bidNote + cultureTradeNote(team) : "Single-franchise mode: switch to your club to sign."}</p>
           ${faTable}
         </div>
@@ -6752,6 +6793,11 @@
     document.querySelectorAll("[data-sign]").forEach((b) => {
       b.onclick = () => signPlayer(viewTeamId(), b.getAttribute("data-sign"));
     });
+    document.querySelectorAll("[data-fa-pos]").forEach((b) => {
+      b.onclick = () => { ui.faPos = b.getAttribute("data-fa-pos"); if (ui.tablePage) ui.tablePage["free-agents"] = 0; renderHub(); };
+    });
+    const faSearch = $("fa-search");
+    if (faSearch) faSearch.oninput = () => { ui.faQuery = faSearch.value.trim().toLowerCase(); if (ui.tablePage) ui.tablePage["free-agents"] = 0; renderHub(); };
     const tl = $("trade-left"); const tr = $("trade-right");
     if (tl) tl.onchange = () => { ui.tradeLeft = tl.value; ui.offer = []; ui.offerPicks = []; renderHub(); };
     if (tr) tr.onchange = () => { ui.tradeRight = tr.value; ui.ask = []; ui.askPicks = []; renderHub(); };
@@ -7644,7 +7690,10 @@
       }, true);
     }
 
-    if ($("btn-sim-coaches")) $("btn-sim-coaches").onclick = coachFooterAction;
+    if ($("btn-sim-coaches")) $("btn-sim-coaches").onclick = () => {
+      if (!window.confirm("Fill every open coaching desk automatically?")) return;
+      coachFooterAction();
+    };
     if ($("btn-enter-draft")) $("btn-enter-draft").onclick = enterDraftRoom;
     $("search-players").oninput = (e) => { ui.query = e.target.value; renderDraft(); };
     document.querySelectorAll("#hub-nav [data-tab]").forEach((b) => {
