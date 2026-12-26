@@ -47,14 +47,14 @@
         "WR": {
           "min": 6,
           "max": 7,
-          "avg": 6.84,
+          "avg": 6.91,
           "underStarter": 0,
           "underDepth": 0
         },
         "TE": {
           "min": 3,
           "max": 4,
-          "avg": 3.47,
+          "avg": 3.38,
           "underStarter": 0,
           "underDepth": 0
         },
@@ -95,8 +95,8 @@
         },
         "LB": {
           "min": 6,
-          "max": 8,
-          "avg": 6.31,
+          "max": 7,
+          "avg": 6.28,
           "underStarter": 0,
           "underDepth": 0
         },
@@ -110,7 +110,7 @@
         "S": {
           "min": 4,
           "max": 5,
-          "avg": 4.03,
+          "avg": 4.09,
           "underStarter": 0,
           "underDepth": 0
         },
@@ -157,14 +157,14 @@
         "WR": {
           "min": 6,
           "max": 7,
-          "avg": 6.84,
+          "avg": 6.88,
           "underStarter": 0,
           "underDepth": 0
         },
         "TE": {
           "min": 3,
           "max": 4,
-          "avg": 3.44,
+          "avg": 3.38,
           "underStarter": 0,
           "underDepth": 0
         },
@@ -192,7 +192,7 @@
         "DE": {
           "min": 4,
           "max": 5,
-          "avg": 4.38,
+          "avg": 4.28,
           "underStarter": 0,
           "underDepth": 0
         },
@@ -206,7 +206,7 @@
         "LB": {
           "min": 6,
           "max": 8,
-          "avg": 6.31,
+          "avg": 6.34,
           "underStarter": 0,
           "underDepth": 0
         },
@@ -220,7 +220,7 @@
         "S": {
           "min": 4,
           "max": 5,
-          "avg": 4.03,
+          "avg": 4.13,
           "underStarter": 0,
           "underDepth": 0
         },
@@ -267,7 +267,7 @@
         "WR": {
           "min": 6,
           "max": 7,
-          "avg": 6.88,
+          "avg": 6.84,
           "underStarter": 0,
           "underDepth": 0
         },
@@ -275,6 +275,116 @@
           "min": 3,
           "max": 4,
           "avg": 3.44,
+          "underStarter": 0,
+          "underDepth": 0
+        },
+        "OT": {
+          "min": 4,
+          "max": 4,
+          "avg": 4,
+          "underStarter": 0,
+          "underDepth": 0
+        },
+        "OG": {
+          "min": 3,
+          "max": 3,
+          "avg": 3,
+          "underStarter": 0,
+          "underDepth": 0
+        },
+        "C": {
+          "min": 2,
+          "max": 2,
+          "avg": 2,
+          "underStarter": 0,
+          "underDepth": 0
+        },
+        "DE": {
+          "min": 4,
+          "max": 5,
+          "avg": 4.28,
+          "underStarter": 0,
+          "underDepth": 0
+        },
+        "DT": {
+          "min": 4,
+          "max": 4,
+          "avg": 4,
+          "underStarter": 0,
+          "underDepth": 0
+        },
+        "LB": {
+          "min": 6,
+          "max": 8,
+          "avg": 6.31,
+          "underStarter": 0,
+          "underDepth": 0
+        },
+        "CB": {
+          "min": 6,
+          "max": 6,
+          "avg": 6,
+          "underStarter": 0,
+          "underDepth": 0
+        },
+        "S": {
+          "min": 4,
+          "max": 5,
+          "avg": 4.13,
+          "underStarter": 0,
+          "underDepth": 0
+        },
+        "K": {
+          "min": 1,
+          "max": 1,
+          "avg": 1,
+          "underStarter": 0,
+          "underDepth": 0
+        },
+        "P": {
+          "min": 1,
+          "max": 1,
+          "avg": 1,
+          "underStarter": 0,
+          "underDepth": 0
+        }
+      },
+      "sizes": [
+        53,
+        53
+      ],
+      "picks": 1696,
+      "left": 836,
+      "stopped": null
+    },
+    {
+      "seed": 2026,
+      "summary": {
+        "QB": {
+          "min": 3,
+          "max": 3,
+          "avg": 3,
+          "underStarter": 0,
+          "underDepth": 0
+        },
+        "RB": {
+          "min": 4,
+          "max": 4,
+          "avg": 4,
+          "underStarter": 0,
+          "underDepth": 0
+        },
+        "WR": {
+          "min": 6,
+          "max": 7,
+          "avg": 6.88,
+          "underStarter": 0,
+          "underDepth": 0
+        },
+        "TE": {
+          "min": 3,
+          "max": 4,
+          "avg": 3.38,
           "underStarter": 0,
           "underDepth": 0
         },
@@ -330,117 +440,7 @@
         "S": {
           "min": 4,
           "max": 5,
-          "avg": 4.03,
-          "underStarter": 0,
-          "underDepth": 0
-        },
-        "K": {
-          "min": 1,
-          "max": 1,
-          "avg": 1,
-          "underStarter": 0,
-          "underDepth": 0
-        },
-        "P": {
-          "min": 1,
-          "max": 1,
-          "avg": 1,
-          "underStarter": 0,
-          "underDepth": 0
-        }
-      },
-      "sizes": [
-        53,
-        53
-      ],
-      "picks": 1696,
-      "left": 836,
-      "stopped": null
-    },
-    {
-      "seed": 2026,
-      "summary": {
-        "QB": {
-          "min": 3,
-          "max": 3,
-          "avg": 3,
-          "underStarter": 0,
-          "underDepth": 0
-        },
-        "RB": {
-          "min": 4,
-          "max": 4,
-          "avg": 4,
-          "underStarter": 0,
-          "underDepth": 0
-        },
-        "WR": {
-          "min": 6,
-          "max": 7,
-          "avg": 6.84,
-          "underStarter": 0,
-          "underDepth": 0
-        },
-        "TE": {
-          "min": 3,
-          "max": 4,
-          "avg": 3.47,
-          "underStarter": 0,
-          "underDepth": 0
-        },
-        "OT": {
-          "min": 4,
-          "max": 4,
-          "avg": 4,
-          "underStarter": 0,
-          "underDepth": 0
-        },
-        "OG": {
-          "min": 3,
-          "max": 3,
-          "avg": 3,
-          "underStarter": 0,
-          "underDepth": 0
-        },
-        "C": {
-          "min": 2,
-          "max": 2,
-          "avg": 2,
-          "underStarter": 0,
-          "underDepth": 0
-        },
-        "DE": {
-          "min": 4,
-          "max": 5,
-          "avg": 4.34,
-          "underStarter": 0,
-          "underDepth": 0
-        },
-        "DT": {
-          "min": 4,
-          "max": 4,
-          "avg": 4,
-          "underStarter": 0,
-          "underDepth": 0
-        },
-        "LB": {
-          "min": 6,
-          "max": 8,
-          "avg": 6.31,
-          "underStarter": 0,
-          "underDepth": 0
-        },
-        "CB": {
-          "min": 6,
-          "max": 6,
-          "avg": 6,
-          "underStarter": 0,
-          "underDepth": 0
-        },
-        "S": {
-          "min": 4,
-          "max": 5,
-          "avg": 4.03,
+          "avg": 4.09,
           "underStarter": 0,
           "underDepth": 0
         },

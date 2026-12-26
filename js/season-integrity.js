@@ -104,9 +104,11 @@
     });
   }
 
-  function growCap(current) {
+  function growCap(current, rate) {
     var cap = Number(current) || 279200000;
-    return Math.round(cap * 1.05);
+    var growth = Number(rate);
+    if (!isFinite(growth) || growth <= 0) growth = 1.05;
+    return Math.round(cap * growth);
   }
 
   function decrementContracts(players) {

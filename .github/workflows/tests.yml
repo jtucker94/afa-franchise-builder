@@ -49,3 +49,5 @@ jobs:
         run: node tests/phase4-hygiene.test.mjs
       - name: Phase 5 league
         run: node tests/phase5-league.test.mjs
+      - name: Phase 5 remainder
+        run: node tests/phase5-remainder.test.mjs

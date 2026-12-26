@@ -82,7 +82,7 @@
 
   function freshState() {
     return {
-      version: "0.1.57",
+      version: "0.1.58",
       phase: "menu",
       mode: null,
       userTeamId: null,
@@ -127,7 +127,25 @@
       playerState: {},
       transactions: [],
       offseason: { stage: 0, faOpen: false, cutsConfirmed: false },
-      leagueSettings: window.AFALeagueSettings ? AFALeagueSettings.defaults() : { preset: "win-now", seed: 2027 }
+      leagueSettings: window.AFALeagueSettings ? AFALeagueSettings.defaults() : { preset: "win-now", seed: 2027 },
+      weeklyPlan: { focus: "balanced", rest: false, week: 0 },
+      roles: {},
+      practiceSquad: {},
+      waivers: [],
+      compPicks: [],
+      untouchables: {},
+      tradeBlock: {},
+      cpuLog: [],
+      recordBook: [],
+      ownerGoals: {},
+      onboarding: { seen: false, skipped: false },
+      compareIds: [],
+      lastRosterMove: null,
+      gameDayInactive: {},
+      pendingShare: null,
+      pickOwnerOverride: {},
+      faLost: {},
+      faSigned: {}
     };
   }
 
@@ -257,7 +275,7 @@
     });
     return AFADraft.clashesWithAny(p, owned);
   }
-  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.57";
+  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.58";
   let saveTimer = null;
   let saveQueued = false;
   function save(opts) {
@@ -353,6 +371,9 @@
       if (!state.offseason) state.offseason = { stage: 0, faOpen: false, cutsConfirmed: false };
       if (!state.playerState || typeof state.playerState !== "object") state.playerState = {};
       if (!Array.isArray(state.transactions)) state.transactions = [];
+      if (window.AFALeagueSettings) state.leagueSettings = AFALeagueSettings.normalize(state.leagueSettings || AFALeagueSettings.defaults());
+      if (window.AFAPhase5) AFAPhase5.defaults(state);
+      if (!state.pickOwnerOverride) state.pickOwnerOverride = {};
       if (window.AFASeasonIntegrity) state.deadCap = AFASeasonIntegrity.migrateDeadCap(state.deadCap);
       if (state.gradingNorms && window.AFAGrading) {
         try { window.AFAGrading.importNorms(state.gradingNorms); } catch (e) {}
@@ -1575,6 +1596,36 @@
     beginDraft();
   }
 
+  function foundingTradeHTML(team) {
+    if (!window.AFAPhase5 || !state.userTeamId || !team || team.id !== state.userTeamId) return "";
+    if (state.draftPick >= TOTAL_PICKS) return "";
+    if (snakeTeamId(state.draftPick) !== state.userTeamId) return "";
+    const cpuOverall = Math.min(TOTAL_PICKS, state.draftPick + 9);
+    const cpuTeam = teamById(snakeTeamId(cpuOverall - 1));
+    const offer = AFAPhase5.draftTradeOffer({ userOverall: state.draftPick + 1, cpuOverall: cpuOverall, cpuTeamId: cpuTeam && cpuTeam.id });
+    if (!offer) return "";
+    state.pendingDraftTrade = offer;
+    return `<div class="panel" style="margin-top:8px"><div class="panel-b"><p class="help">${esc(offer.text)}</p><div class="btn-row"><button type="button" class="btn btn-sm" id="btn-accept-draft-trade">Accept trade down</button><button type="button" class="btn btn-sm" id="btn-decline-draft-trade">Keep the pick</button></div></div></div>`;
+  }
+
+  function acceptDraftTrade() {
+    const offer = state.pendingDraftTrade;
+    if (!offer || !state.draftOrder) return;
+    const userIdx = state.draftPick;
+    const cpuIdx = (offer.giveOverall || 0) - 1;
+    if (cpuIdx <= userIdx || cpuIdx >= state.draftOrder.length * 53) { toast("That draft trade is no longer open."); return; }
+    const a = snakeTeamId(userIdx);
+    const b = snakeTeamId(cpuIdx);
+    if (!state.pickOwnerOverride) state.pickOwnerOverride = {};
+    state.pickOwnerOverride[userIdx] = b;
+    state.pickOwnerOverride[cpuIdx] = a;
+    logTransaction("draft-trade", offer.text);
+    state.pendingDraftTrade = null;
+    save();
+    toast("Draft-day trade accepted. Simulated pick swap.");
+    renderDraft();
+  }
+
   /* ---------- DRAFT ---------- */
   function beginDraft() {
     state.phase = "draft";
@@ -1583,7 +1634,9 @@
     state.picks = [];
     state.board = PLAYERS.map((p) => p.id);
     state.rosters = Object.fromEntries(TEAMS.map((t) => [t.id, []]));
-    state.draftOrder = shuffle(TEAMS.map((t) => t.id));
+    const draftSeed = hashStr("draft-order:" + ((state.leagueSettings && state.leagueSettings.seed) || 2027));
+    state.draftOrder = shuffle(TEAMS.map((t) => t.id), rngFrom(draftSeed));
+    state.pickOwnerOverride = {};
     state.draftIntroSeen = false;
     ui.draftIntro = true;
     if (state.mode === "single" && state.userTeamId) {
@@ -1606,6 +1659,7 @@
   }
 
   function snakeTeamId(pickIndex) {
+    if (state.pickOwnerOverride && state.pickOwnerOverride[pickIndex]) return state.pickOwnerOverride[pickIndex];
     const pos = pickIndex % 32;
     const round = Math.floor(pickIndex / 32);
     const order = state.draftOrder;
@@ -1772,7 +1826,8 @@
       scheme: schemeContext(teamId),
       strategy: draftStrategy(teamId),
       leagueRosters: league,
-      availabilityFactor: (p) => realHoldBlocks(p) ? 0.45 : 1
+      availabilityFactor: (p) => realHoldBlocks(p) ? 0.45 : 1,
+      seed: (state.leagueSettings && state.leagueSettings.seed) || 2027
     });
   }
 
@@ -2350,8 +2405,18 @@
     return state.teamIR[teamId];
   }
 
+  function leagueMath() {
+    return window.AFALeagueSettings ? AFALeagueSettings.normalize(state.leagueSettings || AFALeagueSettings.defaults()) : { difficulty: 1, injuryRate: 1, tradeGreed: 1, capGrowth: 1.05, developmentSpeed: 1, simSpeed: 1, seed: 2027 };
+  }
+
   function activeRosterForSim(teamId) {
-    return rosterOf(teamId).filter((p) => !p.onIR && !(p.currentInjury && p.currentInjury.out) && !realHoldBlocks(p));
+    let roster = rosterOf(teamId).filter((p) => !p.onIR && !(p.currentInjury && p.currentInjury.out) && !realHoldBlocks(p));
+    if (window.AFAPhase5) {
+      const inactive = (state.gameDayInactive && state.gameDayInactive[teamId]) || [];
+      roster = AFAPhase5.activesFor(roster, inactive).active;
+      if (teamId === state.userTeamId) roster = AFAPhase5.applyGameplanToRoster(roster, state.weeklyPlan, teamId, state.userTeamId).filter((p) => !p.inactive);
+    }
+    return roster;
   }
 
   function playerEffectiveOvr(p) {
@@ -2629,7 +2694,21 @@
       AFASeasonIntegrity.amortizeDeadCap(state);
       const expired = AFASeasonIntegrity.decrementContracts(allPlayersList());
       state.expiringIds = expired.map((p) => p.id);
-      state.salaryCap = AFASeasonIntegrity.growCap(state.salaryCap || AFA_CAP);
+      state.salaryCap = AFASeasonIntegrity.growCap(state.salaryCap || AFA_CAP, state.leagueSettings && state.leagueSettings.capGrowth);
+    }
+    if (window.AFAPhase5) {
+      TEAMS.forEach((t) => {
+        const picks = AFAPhase5.compPicksFor((state.faLost && state.faLost[t.id]) || 0, (state.faSigned && state.faSigned[t.id]) || 0, t.id, (state.draftYear || 2027) + 1);
+        picks.forEach((pk) => {
+          if (!(state.ownedPicks || []).some((row) => row.id === pk.id)) state.ownedPicks.push(pk);
+          if (!(state.compPicks || []).some((row) => row.id === pk.id)) {
+            if (!state.compPicks) state.compPicks = [];
+            state.compPicks.push(pk);
+          }
+        });
+      });
+      state.faLost = {};
+      state.faSigned = {};
     }
     if (state.morale) {
       Object.keys(state.morale).forEach((tid) => {
@@ -2878,7 +2957,11 @@
     ["QB","RB","WR","TE","OT","OG","C","DE","DT","LB","CB","S","K","P"].forEach((pos) => {
       playersAtPos(teamId, pos).forEach((p, i) => { ranks[p.id] = i; });
     });
-    return activeRosterForSim(teamId).map((p) => Object.assign({}, p, { depthRank: ranks[p.id] != null ? ranks[p.id] : 99 }));
+    const scale = (teamId === state.userTeamId && window.AFALeagueSettings) ? AFALeagueSettings.userOvrScale(leagueMath()) : 1;
+    return activeRosterForSim(teamId).map((p) => Object.assign({}, p, {
+      depthRank: ranks[p.id] != null ? ranks[p.id] : 99,
+      ovr: scale === 1 ? p.ovr : Math.max(40, Math.min(99, Math.round((p.ovr || 70) * scale)))
+    }));
   }
 
   function buildGameDaySide(teamId) {
@@ -3582,12 +3665,17 @@
           ${state.mode === "single" ? "" : '<button class="btn btn-sm" id="btn-all-auto">Set remaining desks to automatic</button>'}
         </div>
         <p class="help" style="margin:6px 0 0">Founding draft is <strong>${ROUNDS} rounds</strong> (${TOTAL_PICKS} picks). Hit <strong>Simulate draft</strong> anytime to finish the board.</p>
+        ${foundingTradeHTML(team)}
       </div>
     `;
     const yourTurn = !(state.mode === "single" && state.userTeamId && team.id !== state.userTeamId);
     $("btn-take-rec").onclick = () => { if (yourTurn && rec) userDraft(rec.id); };
     $("btn-take-rec").disabled = !rec || !yourTurn;
     $("btn-sim-draft").onclick = () => simDraftRemaining();
+    const accTrade = $("btn-accept-draft-trade");
+    if (accTrade) accTrade.onclick = acceptDraftTrade;
+    const decTrade = $("btn-decline-draft-trade");
+    if (decTrade) decTrade.onclick = () => { state.pendingDraftTrade = null; toast("Kept the pick."); };
     const sysTrades = $("btn-sys-trades");
     if (sysTrades) sysTrades.onclick = () => {
       state.phase = "hub";
@@ -4133,12 +4221,20 @@
     const roster = activeRosterForSim(teamId);
     const teamIR = ensureTeamIR(teamId);
     const events = Inj.rollTeamGame(roster, { seed: gameSeed + ":" + teamId, week: state.week });
-    (events || []).forEach((ev) => {
+    const kept = scaleInjuries(events || [], gameSeed + ":" + teamId);
+    kept.forEach((ev) => {
       const p = playerById(ev.playerId || (ev.player && ev.player.id));
       if (!p) return;
       Inj.applyInjury(p, ev, teamIR);
     });
-    return events || [];
+    return kept;
+  }
+
+  function scaleInjuries(events, seed) {
+    const rate = leagueMath().injuryRate;
+    if (!window.AFALeagueSettings || rate === 1) return events || [];
+    const rng = rngFrom(hashStr("inj-rate:" + seed));
+    return (events || []).filter(() => AFALeagueSettings.keepInjury(rate, rng()) || rate >= 1);
   }
 
   function legacySimGame(g) {
@@ -4227,7 +4323,7 @@
         stakes: isPlayoff ? 0.85 : Math.min(1, state.week / SEASON_WEEKS),
         homeWinPct: gp ? (hr.w + hr.t / 2) / gp : 0.5,
         injuries: opts.injuries != null ? opts.injuries : true,
-        timeline: wantTimeline,
+        timeline: wantTimeline && leagueMath().simSpeed < 2,
         playoff: isPlayoff,
         coachSide: state.userTeamId === g.home ? "home" : state.userTeamId === g.away ? "away" : null,
         fourthDefault: g.coachCalls && g.coachCalls.fourthDefault,
@@ -4291,7 +4387,9 @@
     try {
       const Inj = window.AFASystems && window.AFASystems.injuries;
       if (Inj && opts.injuries !== false) {
-        (result.injuries || []).forEach((ev) => {
+        const scaled = scaleInjuries(result.injuries || [], (g.home || "") + ":" + (g.away || "") + ":" + state.week);
+        g.injuries = scaled;
+        scaled.forEach((ev) => {
           const tid = ev.team === "away" || ev.side === "away" ? g.away : g.home;
           const p = playerById(ev.playerId);
           if (p) Inj.applyInjury(p, ev, ensureTeamIR(tid));
@@ -4341,7 +4439,8 @@
           delete p.ovrPreInjury;
         }
         // About one week in four a player's rating is reviewed (seeded, reproducible).
-        if (hashStr(p.id + ":" + state.seasonYear + ":" + state.week) % 4 !== 0) return;
+        const every = window.AFALeagueSettings ? AFALeagueSettings.reviewEvery(leagueMath()) : 4;
+        if (hashStr(p.id + ":" + state.seasonYear + ":" + state.week) % every !== 0) return;
         AFAFranchise.applyWeekly(p, {
           snaps: index < 22 ? 48 : 6,
           grade: Math.max(40, Math.min(99, (Number(p.ovr) || 70) + (won ? 6 : -4))),
@@ -4517,6 +4616,81 @@
         simulated: true
       });
     });
+    runCpuCpuTrades();
+    notePowerRanks();
+  }
+
+  function runCpuCpuTrades() {
+    if (!window.AFAPhase5) return;
+    const cpu = TEAMS.filter((t) => t.id !== state.userTeamId);
+    if (cpu.length < 2) return;
+    const i = hashStr("cpuA:" + state.week + ":" + (state.seasonYear || 2027)) % cpu.length;
+    let j = hashStr("cpuB:" + state.week + ":" + (state.seasonYear || 2027)) % cpu.length;
+    if (j === i) j = (j + 1) % cpu.length;
+    const a = cpu[i], b = cpu[j];
+    const needsOf = (tid) => ["QB", "WR", "CB", "OT"].filter((pos) => rosterOf(tid).filter((p) => p.pos === pos).length < 2);
+    const deal = AFAPhase5.cpuCpuDeal({
+      a: { id: a.id, name: displayName(a), roster: rosterOf(a.id), needs: needsOf(a.id) },
+      b: { id: b.id, name: displayName(b), roster: rosterOf(b.id), needs: needsOf(b.id) }
+    });
+    if (!deal) return;
+    if ((state.cpuLog || []).some((row) => row.week === state.week && row.from === deal.from && row.to === deal.to)) return;
+    movePlayer(deal.from, deal.to, deal.send[0]);
+    movePlayer(deal.to, deal.from, deal.receive[0]);
+    if (!state.cpuLog) state.cpuLog = [];
+    state.cpuLog.push({ week: state.week, from: deal.from, to: deal.to, text: deal.text, simulated: true });
+    logTransaction("cpu-trade", deal.text);
+  }
+
+  function notePowerRanks() {
+    if (!window.AFAPhase5) return;
+    const ranks = AFAPhase5.powerRankings(TEAMS, teamPower, state.powerPrev || {});
+    const next = {};
+    ranks.forEach((row) => { next[row.id] = row.rank; });
+    state.powerPrev = next;
+    const top = ranks[0];
+    if (top) {
+      if (!state.recordBook) state.recordBook = [];
+      state.recordBook.push({ text: "Week " + state.week + " simulated power leader: " + displayName(teamById(top.id)), simulated: true });
+      state.recordBook = state.recordBook.slice(-24);
+    }
+  }
+
+  function undoLastRosterMove() {
+    const move = state.lastRosterMove;
+    if (!move || !move.payload) { toast("Nothing to undo."); return; }
+    const { teamId, pid, fa, roster } = move.payload;
+    if (roster) state.rosters[teamId] = roster.slice();
+    if (fa) state.fa = fa.slice();
+    state.waivers = (state.waivers || []).filter((row) => row.pid !== pid);
+    state.lastRosterMove = null;
+    save();
+    toast("Undid the last roster move.");
+    renderHub();
+  }
+
+  function applyShareCode(raw) {
+    if (!window.AFALeagueSettings) return;
+    const parsed = AFALeagueSettings.parseShare(raw);
+    if (!parsed) { toast("That share code could not be read."); return; }
+    if (hasProgress() && !window.confirm("Open this share code? This replaces the current league.")) return;
+    state = freshState();
+    state.leagueSettings = AFALeagueSettings.applyPreset(state.leagueSettings, parsed.preset);
+    state.leagueSettings.seed = parsed.seed;
+    state.leagueSettings.challenge = parsed.challenge;
+    state.pendingShare = parsed;
+    save();
+    toast("Share code loaded. Same seed, preset, and club.");
+    if (parsed.teamId && teamById(parsed.teamId)) chooseSingle(parsed.teamId);
+    else renderMode();
+  }
+
+  function skipToWeek1() {
+    if (!window.confirm("Skip founding and auto-draft a simulated Week 1 from the real player pool?")) return;
+    if (!state.userTeamId) { toast("Pick a club first."); return; }
+    autoCoaches(true);
+    lockCoaches();
+    simDraftRemaining();
   }
 
   function simThrough(target) {
@@ -4679,6 +4853,9 @@
     else if (ui.hubTab === "contracts") body.innerHTML = renderContractsHTML(vt);
     else if (ui.hubTab === "draftboard") body.innerHTML = renderDraftBoardHTML(vt);
     else if (ui.hubTab === "offseason") body.innerHTML = renderOffseasonHTML();
+    else if (ui.hubTab === "gameplan") body.innerHTML = gameplanHTML(vt);
+    else if (ui.hubTab === "roles") body.innerHTML = rolesHTML(vt);
+    else if (ui.hubTab === "guide") body.innerHTML = guideHTML();
     else body.innerHTML = renderLeagueHomeHTML(vt);
 
     bindHubEvents();
@@ -5485,21 +5662,170 @@
     </section>`;
   }
 
+  function remainingGames() {
+    const out = [];
+    (state.schedule || []).forEach((week) => {
+      (week || []).forEach((g) => { if (g && !g.played) out.push({ home: g.home, away: g.away }); });
+    });
+    return out;
+  }
+
   function leagueSettingsHTML(team) {
     if (!window.AFALeagueSettings) return "";
     if (!state.leagueSettings) state.leagueSettings = AFALeagueSettings.defaults();
-    const s = state.leagueSettings;
+    const s = AFALeagueSettings.normalize(state.leagueSettings);
+    state.leagueSettings = s;
     const rec = records()[team.id] || { w: 0, l: 0 };
     const identity = AFALeagueSettings.cpuIdentity(rec.w, rec.l);
     const code = AFALeagueSettings.shareCode(s, team.id);
     const presets = Object.keys(AFALeagueSettings.PRESETS).map((id) => `<button type="button" class="btn btn-sm ${s.preset === id ? "btn-primary" : ""}" data-preset="${id}">${AFALeagueSettings.PRESETS[id].label}</button>`).join("");
+    const challenges = Object.keys(AFALeagueSettings.CHALLENGES).map((id) => `<button type="button" class="btn btn-sm ${s.challenge === id ? "btn-primary" : ""}" data-challenge="${id}">${AFALeagueSettings.CHALLENGES[id].label}</button>`).join("");
+    const effects = AFALeagueSettings.EFFECTS;
     return `<section class="panel"><div class="panel-h"><strong>League settings</strong><span class="help">Simulated</span></div>
       <div class="panel-b">
-        <p class="help">First time: pick a club, hire a coach, then draft. Presets change simulated difficulty, injuries, trade greed, cap growth, and development speed.</p>
+        <p class="help">Presets change simulated difficulty, injuries, trade greed, cap growth, development speed, and sim speed. ${esc(effects.difficulty.note)}</p>
         <div class="btn-row">${presets}</div>
-        <p>Preset ${esc(s.preset)}. Cap growth ${s.capGrowth}. Development speed ${s.developmentSpeed}.</p>
-        <p>Share code <code>${esc(code)}</code>. Same seed and club recreate the founding setup. No server is involved.</p>
+        <label class="set-row">Difficulty <input type="range" min="0.8" max="1.2" step="0.05" id="set-difficulty" value="${s.difficulty}"></label>
+        <label class="set-row">Injury rate <input type="range" min="0.7" max="1.3" step="0.05" id="set-injury" value="${s.injuryRate}"></label>
+        <label class="set-row">Trade greed <input type="range" min="0.7" max="1.4" step="0.05" id="set-greed" value="${s.tradeGreed}"></label>
+        <label class="set-row">Cap growth <input type="range" min="1.01" max="1.08" step="0.01" id="set-cap" value="${s.capGrowth}"></label>
+        <label class="set-row">Development speed <input type="range" min="0.75" max="1.35" step="0.05" id="set-dev" value="${s.developmentSpeed}"></label>
+        <label class="set-row">Sim speed <input type="range" min="1" max="2" step="1" id="set-sim" value="${s.simSpeed}"></label>
+        <p>Preset ${esc(s.preset)}. Difficulty ${s.difficulty}. Injury ${s.injuryRate}. Greed ${s.tradeGreed}. Cap growth ${s.capGrowth}. Development ${s.developmentSpeed}. Sim speed ${s.simSpeed}.</p>
+        <p>Share code <code>${esc(code)}</code>. Paste a code or open a share URL to recreate seed, preset, club, and challenge. No server is involved.</p>
+        <div class="btn-row"><input id="share-paste" class="search" type="text" placeholder="Paste share code or URL" aria-label="Paste share code"><button type="button" class="btn" id="btn-apply-share">Apply code</button></div>
+        <p class="help">Challenges use simulated results only.</p>
+        <div class="btn-row">${challenges}</div>
         <p>${esc(displayName(team))} identity: ${esc(identity.label)}. Simulated from this save's record.</p>
+        ${challengeCardHTML(team)}
+      </div></section>`;
+  }
+
+  function challengeCardHTML(team) {
+    if (!window.AFALeagueSettings || !state.leagueSettings || !state.leagueSettings.challenge) return "";
+    const rec = records()[team.id] || { w: 0, l: 0 };
+    const roster = rosterOf(team.id);
+    const avgAge = roster.length ? Math.round(roster.reduce((s, p) => s + (p.age || 27), 0) / roster.length) : 27;
+    const result = AFALeagueSettings.challengeResult(state.leagueSettings.challenge, {
+      wins: rec.w, losses: rec.l, underCap: teamCapHit(team.id) <= (state.salaryCap || AFA_CAP), avgAge: avgAge
+    });
+    if (!result) return "";
+    return `<div class="challenge-card"><strong>${esc(result.label)}</strong><p>${esc(result.goal)}</p><p>${esc(result.text)}</p><button type="button" class="btn btn-sm" id="btn-copy-challenge">Copy result card</button></div>`;
+  }
+
+  function livingLeagueHTML(team) {
+    if (!window.AFAPhase5) return "";
+    const rec = records();
+    let remaining = remainingGames();
+    if (!remaining.length && !state.seasonDone) {
+      remaining = [];
+      for (let i = 0; i < TEAMS.length; i += 2) remaining.push({ home: TEAMS[i].id, away: TEAMS[i + 1].id });
+    }
+    const odds = AFAPhase5.playoffOdds({
+      n: 200,
+      seed: hashStr("odds:" + (state.seasonYear || 2027) + ":" + (state.week || 1) + ":" + ((state.leagueSettings && state.leagueSettings.seed) || 2027)),
+      teams: TEAMS,
+      records: rec,
+      remaining: remaining,
+      powerOf: teamPower
+    });
+    const prev = state.powerPrev || {};
+    const ranks = AFAPhase5.powerRankings(TEAMS, teamPower, prev);
+    const mineOdds = odds.rows.find((r) => r.id === team.id);
+    const mineRank = ranks.find((r) => r.id === team.id);
+    const awards = AFAPhase5.awardRaces(state.playerStats || {}, playerById);
+    const culture = window.AFACultures ? AFACultures.culture(team.id) : null;
+    const goal = AFAPhase5.ownerGoal(team.id, culture);
+    const risk = AFAPhase5.firingRisk(state.approval && state.approval.score, goal);
+    const book = (state.recordBook || []).slice(-4).map((row) => `<li>${esc(row.text)}</li>`).join("") || "<li>No simulated records yet.</li>";
+    return `<section class="panel"><div class="panel-h"><strong>Living league</strong><span class="help">Simulated · n=${odds.n}</span></div>
+      <div class="panel-b">
+        <p>${esc(odds.label)} ${esc(displayName(team))}: ${mineOdds ? Math.round(mineOdds.odds * 100) : 0}%.</p>
+        <p>Power rank ${mineRank ? mineRank.rank : "—"} (${mineRank && mineRank.move ? (mineRank.move > 0 ? "+" : "") + mineRank.move : "even"}). Simulated from roster strength.</p>
+        <p>Owner goal: ${esc(goal.label)}. ${esc(risk.label)}.</p>
+        <p>Award races use simulated season stats after 4 games. Pass yards leader: ${awards.mvp[0] ? esc(awards.mvp[0].name) : "not enough games"}.</p>
+        <ul>${book}</ul>
+        <div class="btn-row">
+          <button type="button" class="btn" data-home-tab="gameplan">Weekly gameplan</button>
+          <button type="button" class="btn" data-home-tab="roles">Roles and squad</button>
+          <button type="button" class="btn" data-home-tab="guide">Guide and glossary</button>
+        </div>
+      </div></section>`;
+  }
+
+  function gameplanHTML(team) {
+    if (!window.AFAPhase5) return `<p class="help">Gameplan module missing.</p>`;
+    const next = nextGameFor(team.id);
+    const oppId = next ? (next.home === team.id ? next.away : next.home) : null;
+    const opp = oppId ? teamById(oppId) : null;
+    const report = opp ? AFAPhase5.scoutingReport(displayName(opp), rosterOf(opp.id), records()[opp.id]) : { text: "No upcoming game.", lean: "even" };
+    const plan = state.weeklyPlan || { focus: "balanced", rest: false };
+    const effect = AFAPhase5.gameplanEffect(plan, report.lean);
+    const focuses = Object.keys(AFAPhase5.FOCUS).map((id) => `<button type="button" class="btn btn-sm ${plan.focus === id ? "btn-primary" : ""}" data-focus="${id}">${AFAPhase5.FOCUS[id].label}</button>`).join("");
+    return `<div class="desk-page"><div class="madden-head"><h2>Weekly gameplan</h2><span class="help">Simulated</span></div>
+      <p class="help">${esc(report.text)}</p>
+      <div class="btn-row">${focuses}</div>
+      <p>${esc((AFAPhase5.FOCUS[plan.focus] || AFAPhase5.FOCUS.balanced).note)}</p>
+      <button type="button" class="btn ${plan.rest ? "btn-primary" : ""}" id="btn-rest-starters">${plan.rest ? "Starters resting" : "Rest starters"}</button>
+      <p>This week's capped effect: ${effect.power} power, injury multiplier ${effect.injury.toFixed(2)}. Cap ±${AFAPhase5.GAMEPLAN_CAP}.</p>
+    </div>`;
+  }
+
+  function rolesHTML(team) {
+    if (!window.AFAPhase5) return `<p class="help">Roles module missing.</p>`;
+    if (!state.roles) state.roles = {};
+    if (!state.roles[team.id]) state.roles[team.id] = AFAPhase5.defaultRoles(rosterOf(team.id));
+    const roles = state.roles[team.id];
+    const roster = rosterOf(team.id);
+    const pick = (role, label, allow) => {
+      const pool = roster.filter((p) => allow.indexOf(p.pos) >= 0);
+      const opts = pool.map((p) => `<option value="${p.id}" ${roles[role] === p.id ? "selected" : ""}>${esc(p.name)} · ${p.pos}</option>`).join("") || `<option value="">None on roster</option>`;
+      return `<label class="set-row">${label}<select data-role="${role}">${opts}</select></label>`;
+    };
+    const squad = (state.practiceSquad && state.practiceSquad[team.id]) || [];
+    const fa = (state.fa || []).map(playerById).filter(Boolean).slice(0, 12);
+    const waivers = (state.waivers || []).slice(-6).map((row) => {
+      const p = playerById(row.pid);
+      return `<li>${p ? esc(p.name) : row.pid} · from ${esc((teamById(row.from) || {}).abbr || row.from)}</li>`;
+    }).join("") || "<li>No waiver claims waiting.</li>";
+    const order = AFAPhase5.waiverOrder(TEAMS, records()).slice(0, 5).map((t) => (t.abbr || t.id)).join(", ");
+    return `<div class="desk-page"><div class="madden-head"><h2>Roles and squad</h2><span class="help">Simulated</span></div>
+      <p class="help">Game-day rule: 48 active from the 53-man roster. Practice squad uses real free agents only, max 8.</p>
+      ${pick("returner", "Returner", ["WR", "RB", "CB"])}${pick("slot", "Slot WR", ["WR"])}${pick("nickel", "Nickel CB", ["CB"])}${pick("thirdRb", "3rd-down RB", ["RB"])}
+      <p>Practice squad: ${squad.map((id) => esc((playerById(id) || {}).name || id)).join(", ") || "empty"}</p>
+      <div class="btn-row">${fa.map((p) => `<button type="button" class="btn btn-sm" data-ps-add="${p.id}">PS ${esc(p.name)}</button>`).join("")}</div>
+      <p>Waiver order (worst record first): ${esc(order)}</p>
+      <ul>${waivers}</ul>
+      <button type="button" class="btn" id="btn-undo-roster">Undo last roster move</button>
+      <div class="btn-row"><input id="compare-a" class="search" placeholder="Compare player A id or name"><input id="compare-b" class="search" placeholder="Player B"><button type="button" class="btn" id="btn-compare">Compare</button></div>
+      <div id="compare-out"></div>
+    </div>`;
+  }
+
+  function guideHTML() {
+    const terms = (window.AFAPhase5 && AFAPhase5.GLOSSARY) || [];
+    return `<div class="desk-page"><div class="madden-head"><h2>Guide</h2></div>
+      <ol class="stage-list">
+        <li>Pick a club, or paste a share code on League Home.</li>
+        <li>Hire your head coach. Assist asks before it fills a desk.</li>
+        <li>Draft your picks. Automatic asks before it finishes the board.</li>
+        <li>Set a weekly gameplan, then play the week.</li>
+      </ol>
+      <p class="help">Skip founding only after a confirm. It still uses the real player pool.</p>
+      <button type="button" class="btn" id="btn-skip-founding">Skip to a simulated Week 1</button>
+      <dl class="glossary">${terms.map((row) => `<dt>${esc(row.term)}</dt><dd>${esc(row.text)}</dd>`).join("")}</dl>
+    </div>`;
+  }
+
+  function cpuDeskHTML(team) {
+    if (!window.AFAPhase5) return "";
+    const lists = AFAPhase5.cpuLists(rosterOf(team.id));
+    const log = (state.cpuLog || []).slice(-6).map((row) => `<li>${esc(row.text)}</li>`).join("") || "<li>No CPU-CPU deals yet.</li>";
+    return `<section class="panel"><div class="panel-h"><strong>CPU desk</strong><span class="help">Simulated</span></div>
+      <div class="panel-b">
+        <p>Untouchables: ${lists.untouchables.map((id) => esc((playerById(id) || {}).name || id)).join(", ") || "none"}</p>
+        <p>Trade block: ${lists.tradeBlock.map((id) => esc((playerById(id) || {}).name || id)).join(", ") || "none"}</p>
+        <ul>${log}</ul>
       </div></section>`;
   }
 
@@ -5510,6 +5836,8 @@
         ${afaNewsHTML(team)}
       </div>
       ${leagueSettingsHTML(team)}
+      ${livingLeagueHTML(team)}
+      ${cpuDeskHTML(team)}
       ${homeMapHTML(team)}
       <div class="home-actions">
         <button class="btn btn-primary" type="button" data-home-tab="lineup">Depth Chart</button>
@@ -5920,6 +6248,7 @@
         <button class="btn btn-primary" id="btn-watch-pbp" type="button">Watch play-by-play</button>
         <button class="btn" id="btn-quick-sim" type="button">Quick sim</button>
       </div>
+      ${gameplanHTML(team)}
       ${coachPanelHTML(team)}
       ${textDriveHTML(team)}
       <p class="help">Watch play-by-play on the pixel field, or quick-sim the result. Coaching calls apply to your next unplayed game. Simulated AFA broadcast, not a real game.</p>
@@ -6239,7 +6568,7 @@
 
     const net = gain - loss;
     // CPU wants a slight surplus (Madden AI greed ~8–15%)
-    const greed = Math.max(8, Math.round(loss * 0.1));
+    const greed = window.AFALeagueSettings ? AFALeagueSettings.greedFor(loss, leagueMath()) : Math.max(8, Math.round(loss * 0.1));
     let status = "reject";
     let label = "Rejected";
     let detail = "";
@@ -6879,6 +7208,96 @@
         renderHub();
       };
     });
+    document.querySelectorAll("[data-challenge]").forEach((b) => {
+      b.onclick = () => {
+        if (!state.leagueSettings) state.leagueSettings = AFALeagueSettings.defaults();
+        state.leagueSettings.challenge = b.getAttribute("data-challenge");
+        save();
+        renderHub();
+      };
+    });
+    const bindSet = (id, key) => {
+      const el = $(id);
+      if (!el) return;
+      el.onchange = () => {
+        if (!state.leagueSettings) state.leagueSettings = AFALeagueSettings.defaults();
+        state.leagueSettings[key] = Number(el.value);
+        state.leagueSettings.preset = "custom";
+        state.leagueSettings = AFALeagueSettings.normalize(state.leagueSettings);
+        save();
+        renderHub();
+      };
+    };
+    bindSet("set-difficulty", "difficulty");
+    bindSet("set-injury", "injuryRate");
+    bindSet("set-greed", "tradeGreed");
+    bindSet("set-cap", "capGrowth");
+    bindSet("set-dev", "developmentSpeed");
+    bindSet("set-sim", "simSpeed");
+    const applyShare = $("btn-apply-share");
+    if (applyShare) applyShare.onclick = () => applyShareCode(($("share-paste") && $("share-paste").value) || "");
+    const copyCh = $("btn-copy-challenge");
+    if (copyCh) copyCh.onclick = () => {
+      const card = challengeCardHTML(teamById(viewTeamId()));
+      const text = card.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text);
+      toast("Challenge result copied.");
+    };
+    document.querySelectorAll("[data-focus]").forEach((b) => {
+      b.onclick = () => {
+        if (!state.weeklyPlan) state.weeklyPlan = { focus: "balanced", rest: false };
+        state.weeklyPlan.focus = b.getAttribute("data-focus");
+        state.weeklyPlan.week = state.week;
+        save();
+        renderHub();
+      };
+    });
+    const restBtn = $("btn-rest-starters");
+    if (restBtn) restBtn.onclick = () => {
+      if (!state.weeklyPlan) state.weeklyPlan = { focus: "balanced", rest: false };
+      state.weeklyPlan.rest = !state.weeklyPlan.rest;
+      save();
+      renderHub();
+    };
+    document.querySelectorAll("[data-role]").forEach((sel) => {
+      sel.onchange = () => {
+        const tid = viewTeamId();
+        if (!state.roles) state.roles = {};
+        if (!state.roles[tid]) state.roles[tid] = {};
+        state.roles[tid][sel.getAttribute("data-role")] = sel.value;
+        save();
+      };
+    });
+    document.querySelectorAll("[data-ps-add]").forEach((b) => {
+      b.onclick = () => {
+        const tid = viewTeamId();
+        const p = playerById(b.getAttribute("data-ps-add"));
+        if (!state.practiceSquad) state.practiceSquad = {};
+        const res = AFAPhase5.practiceSquadAdd(state.practiceSquad[tid] || [], p, state.rosters[tid] || []);
+        if (!res.ok) { toast(res.reason); return; }
+        state.practiceSquad[tid] = res.squad;
+        state.fa = (state.fa || []).filter((id) => id !== p.id);
+        save();
+        renderHub();
+      };
+    });
+    const undoBtn = $("btn-undo-roster");
+    if (undoBtn) undoBtn.onclick = undoLastRosterMove;
+    const cmpBtn = $("btn-compare");
+    if (cmpBtn) cmpBtn.onclick = () => {
+      const find = (q) => {
+        q = String(q || "").trim().toLowerCase();
+        return allPlayersList().find((p) => p && (String(p.id).toLowerCase() === q || String(p.name || "").toLowerCase() === q));
+      };
+      const a = find($("compare-a") && $("compare-a").value);
+      const b = find($("compare-b") && $("compare-b").value);
+      const row = window.AFAPhase5 ? AFAPhase5.comparePlayers(a, b) : null;
+      const out = $("compare-out");
+      if (!out) return;
+      out.innerHTML = row ? `<p>${esc(row.a.name)} ${row.a.ovr} vs ${esc(row.b.name)} ${row.b.ovr}. OVR gap ${row.ovrDelta}. Age gap ${row.ageDelta}.</p>` : `<p class="help">Name both players exactly.</p>`;
+    };
+    const skipFound = $("btn-skip-founding");
+    if (skipFound) skipFound.onclick = skipToWeek1;
     const faSearch = $("fa-search");
     if (faSearch) faSearch.oninput = () => { ui.faQuery = faSearch.value.trim().toLowerCase(); if (ui.tablePage) ui.tablePage["free-agents"] = 0; renderHub(); };
     const tl = $("trade-left"); const tr = $("trade-right");
@@ -7511,6 +7930,7 @@
         <div class="btn-row" style="margin:0;gap:8px;flex-wrap:wrap">
           <button class="btn btn-primary btn-sm" id="btn-college-next">${state.mode === "single" ? "Simulate to your pick" : "Pick this slot automatically"}</button>
           <button class="btn btn-sim-draft btn-sm" id="btn-college-sim">Simulate draft</button>
+          ${mine ? `<button class="btn btn-sm" id="btn-college-trade">Ask CPU for a trade down</button>` : ""}
         </div>
       </div></div>
       <div class="trade-grid">
@@ -7530,6 +7950,24 @@
     const sk = $("btn-skip-college"); if (sk) sk.onclick = () => finishCollegeDraft(true);
     const nx = $("btn-college-next"); if (nx) nx.onclick = () => collegeSim(true);
     const sm = $("btn-college-sim"); if (sm) sm.onclick = () => collegeSim(false);
+    const ct = $("btn-college-trade");
+    if (ct) ct.onclick = () => {
+      const cd = state.collegeDraft;
+      if (!cd || !window.AFAPhase5) return;
+      const slot = cd.order[cd.idx];
+      const later = cd.order.slice(cd.idx + 1).find((s) => s.ownerTeamId !== state.userTeamId);
+      if (!slot || !later) { toast("No later CPU pick to trade for."); return; }
+      const offer = AFAPhase5.draftTradeOffer({ userOverall: slot.overall, cpuOverall: later.overall, cpuTeamId: later.ownerTeamId });
+      if (!offer || !window.confirm(offer.text)) return;
+      const tmp = slot.ownerTeamId;
+      slot.ownerTeamId = later.ownerTeamId;
+      later.ownerTeamId = tmp;
+      if (slot.pickId) { const pk = pickById(slot.pickId); if (pk) pk.ownerTeamId = slot.ownerTeamId; }
+      if (later.pickId) { const pk = pickById(later.pickId); if (pk) pk.ownerTeamId = later.ownerTeamId; }
+      logTransaction("draft-trade", offer.text);
+      save();
+      renderHub();
+    };
     document.querySelectorAll("[data-cpos]").forEach((b) => { b.onclick = () => { state.collegeDraft.pos = b.getAttribute("data-cpos"); renderHub(); }; });
     document.querySelectorAll("[data-cpick]").forEach((r) => { r.onclick = () => collegeUserPick(r.getAttribute("data-cpick")); });
     document.querySelectorAll("[data-scout-point]").forEach((b) => {
@@ -7671,8 +8109,13 @@
       return;
     }
     const cut = playerById(pid);
+    state.lastRosterMove = window.AFAPhase5 ? AFAPhase5.snapshotMove("cut", { teamId: teamId, pid: pid, fa: (state.fa || []).slice(), roster: (state.rosters[teamId] || []).slice() }) : { kind: "cut", payload: { teamId: teamId, pid: pid } };
     removeFromAllRosters(pid);
+    if (!state.waivers) state.waivers = [];
+    state.waivers.push({ pid: pid, from: teamId, week: state.week, simulated: true });
     if (!state.fa.includes(pid)) state.fa.push(pid);
+    if (!state.faLost) state.faLost = {};
+    state.faLost[teamId] = (state.faLost[teamId] || 0) + 1;
     try {
       if (cut && window.AFAStadiums && state.stadiums && state.stadiums[teamId] && cut.ovr >= 88) {
         AFAStadiums.fanEvent(state.stadiums[teamId], "starCut", { ovr: cut.ovr });
@@ -7739,9 +8182,13 @@
       renderHub();
       return;
     }
+    state.lastRosterMove = window.AFAPhase5 ? AFAPhase5.snapshotMove("sign", { teamId: teamId, pid: pid, fa: (state.fa || []).slice(), roster: (state.rosters[teamId] || []).slice() }) : { kind: "sign", payload: { teamId: teamId, pid: pid } };
     removeFromAllRosters(pid);
     state.fa = (state.fa || []).filter((id) => id !== pid);
+    state.waivers = (state.waivers || []).filter((row) => row.pid !== pid);
     ensureRoster(teamId).push(pid);
+    if (!state.faSigned) state.faSigned = {};
+    state.faSigned[teamId] = (state.faSigned[teamId] || 0) + 1;
     try {
       if (window.AFAStadiums && state.stadiums && state.stadiums[teamId] && pl && pl.ovr >= 88) {
         AFAStadiums.fanEvent(state.stadiums[teamId], "starSigned", { ovr: pl.ovr });
@@ -7832,6 +8279,7 @@
     $("btn-mode-all32").onclick = chooseAll32;
     $("btn-mode-single").onclick = openFranchisePicker;
     $("btn-mode-back").onclick = renderMenu;
+    if ($("btn-menu-share")) $("btn-menu-share").onclick = () => applyShareCode(($("menu-share-paste") && $("menu-share-paste").value) || "");
     $("btn-story-continue").onclick = continueFromStory;
     $("btn-assist-coach").onclick = assistCoach;
     $("btn-clear-coach").onclick = unassignSelected;
@@ -7959,7 +8407,54 @@
     if (params.get("syscheck") === "1") { startSyscheck(); return; }
     if (params.get("screen") === "players") { openDirectory(); return; }
     if (params.get("screen") === "scouting") { openScouting(); return; }
+    if (params.get("share") && window.AFALeagueSettings) {
+      const parsed = AFALeagueSettings.parseShare(params.get("share"));
+      if (parsed) state.pendingShare = parsed;
+    }
+    maybeShowOnboarding();
+    watchServiceWorkerUpdate();
     startBoot();
+    if (state.pendingShare && !hasProgress()) {
+      const parsed = state.pendingShare;
+      setTimeout(() => applyShareCode(AFALeagueSettings.shareCode({ seed: parsed.seed, preset: parsed.preset, challenge: parsed.challenge }, parsed.teamId)), 400);
+    }
+  }
+
+  function maybeShowOnboarding() {
+    try {
+      if (localStorage.getItem("afa-guide-seen-v058") === "1") return;
+      if (document.getElementById("onboard-card")) return;
+      const el = document.createElement("div");
+      el.id = "onboard-card";
+      el.className = "onboard-card";
+      el.innerHTML = "<strong>First time</strong><p>Pick a club, hire a coach, then draft. Share codes recreate the same founding seed. Simulated systems are labeled.</p><button type='button' class='btn btn-sm' id='onboard-dismiss'>Got it</button>";
+      document.body.appendChild(el);
+      const btn = document.getElementById("onboard-dismiss");
+      if (btn) btn.onclick = () => { localStorage.setItem("afa-guide-seen-v058", "1"); el.remove(); };
+    } catch (e) {}
+  }
+
+  function watchServiceWorkerUpdate() {
+    if (!("serviceWorker" in navigator)) return;
+    navigator.serviceWorker.getRegistration().then((reg) => {
+      if (!reg) return;
+      const show = () => {
+        if (document.getElementById("pwa-update")) return;
+        const el = document.createElement("div");
+        el.id = "pwa-update";
+        el.className = "pwa-update";
+        el.innerHTML = "<strong>Update ready</strong> <button type='button' class='btn btn-sm' id='pwa-update-apply'>Reload</button>";
+        document.body.appendChild(el);
+        const btn = document.getElementById("pwa-update-apply");
+        if (btn) btn.onclick = () => window.location.reload();
+      };
+      if (reg.waiting) show();
+      reg.addEventListener("updatefound", () => {
+        const worker = reg.installing;
+        if (!worker) return;
+        worker.addEventListener("statechange", () => { if (worker.state === "installed" && navigator.serviceWorker.controller) show(); });
+      });
+    }).catch(() => {});
   }
 
   window.AFAWorkspaceHooks = {
