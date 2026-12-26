@@ -209,9 +209,24 @@
     });
   }
 
+  function networkBlocked() {
+    if (typeof document !== "undefined" && document.hidden) return true;
+    if (root.navigator && root.navigator.onLine === false) return true;
+    if (hiddenPref) return true;
+    if (root.AFALazy && root.AFALazy.dataSaverOn && root.AFALazy.dataSaverOn()) return true;
+    var c = root.navigator && root.navigator.connection;
+    if (c && c.saveData) return true;
+    return false;
+  }
+
   function maybeRefresh() {
+    if (networkBlocked()) return;
     if (!root.AFANews || !root.AFARefreshClock || !root.AFARefreshClock.inNewsWindow(new Date())) return;
-    if (root.AFAScouting && root.AFAScouting.checkNews) root.AFAScouting.checkNews(false);
+    var run = function () {
+      if (root.AFAScouting && root.AFAScouting.checkNews) root.AFAScouting.checkNews(false);
+    };
+    if (root.AFALazy && root.AFALazy.workspace) root.AFALazy.workspace().then(run).catch(function () {});
+    else run();
   }
 
   function armRefresh() {
@@ -229,7 +244,7 @@
     try {
       if (new URLSearchParams(root.location.search).get("ticker") === "off") hiddenPref = true;
     } catch (e) {}
-    loadCache();
+    if (!hiddenPref) loadCache();
     armRefresh();
   }
 

@@ -154,9 +154,13 @@
   function ensureProfilesLoaded() {
     if (W.AFAProfiles) return Promise.resolve(W.AFAProfiles);
     if (_profilesPromise) return _profilesPromise;
+    if (W.AFALazy && W.AFALazy.dataSaverOn && W.AFALazy.dataSaverOn()) {
+      const ok = W.confirm("Player profiles are about 0.62MB. Download them now?");
+      if (!ok) return Promise.resolve({});
+    }
     _profilesPromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "careers/profiles-data.js?v=031";
+      s.src = "careers/profiles-data.js?v=063";
       s.async = true;
       s.onload = () => resolve(W.AFAProfiles || {});
       s.onerror = () => reject(new Error("profiles-data.js failed to load"));

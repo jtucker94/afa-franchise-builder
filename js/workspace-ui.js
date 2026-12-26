@@ -584,8 +584,18 @@
 
   function publishFreshness() {}
 
+  function newsNetworkBlocked(force) {
+    if (force) return false;
+    if (typeof document !== "undefined" && document.hidden) return true;
+    if (root.navigator && root.navigator.onLine === false) return true;
+    if (root.AFALazy && root.AFALazy.dataSaverOn && root.AFALazy.dataSaverOn()) return true;
+    var c = root.navigator && root.navigator.connection;
+    return !!(c && c.saveData);
+  }
+
   function checkNews(force) {
     if (!root.AFANews || !root.AFARefreshClock) return;
+    if (newsNetworkBlocked(force)) return;
     var now = new Date();
     if (!force && root.__newsBackoffUntil && Date.now() < root.__newsBackoffUntil) {
       scoutState.newsStatus = "Headlines could not be refreshed. Try again in a few minutes.";

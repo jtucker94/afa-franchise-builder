@@ -1,0 +1,131 @@
+{
+  "measuredAt": "2026-12-26T02:57:59.369Z",
+  "source": "local files at main cfa826c; gzip is zlib estimate, not GitHub Pages billed bytes",
+  "liveSample": {
+    "note": "GitHub Pages returned gzip. transferSize approximated by decompressed body from fetch arrayBuffer after gzip decode in Node; content-length is compressed bytes.",
+    "indexCompressed": 6142,
+    "appJsCompressed": 99003,
+    "playersNflCompressed": 105253,
+    "careersDataCompressed": 479669,
+    "stats2025Compressed": 50625
+  },
+  "indexScripts": {
+    "count": 51,
+    "raw": 7167491,
+    "gzip": 1120826
+  },
+  "indexStyles": {
+    "count": 9,
+    "raw": 150122,
+    "gzip": 35809
+  },
+  "precache": {
+    "count": 69,
+    "raw": 7430344,
+    "gzip": 1242607
+  },
+  "topAssets": [
+    {
+      "path": "careers/careers-data.js",
+      "raw": 2820479,
+      "gzip": 442782,
+      "sha256": "81b7e1a598a00b85"
+    },
+    {
+      "path": "js/stats-2025.js",
+      "raw": 1067231,
+      "gzip": 44947,
+      "sha256": "4752a485f6331ac1"
+    },
+    {
+      "path": "js/sleeper-2026.js",
+      "raw": 800657,
+      "gzip": 108087,
+      "sha256": "abfa010c93b88cbf"
+    },
+    {
+      "path": "js/players-nfl.js",
+      "raw": 717055,
+      "gzip": 101828,
+      "sha256": "4e38df2c39bf038f"
+    },
+    {
+      "path": "js/madden-nfl27-ea.js",
+      "raw": 572470,
+      "gzip": 95976,
+      "sha256": "76f19f3b010144c2"
+    },
+    {
+      "path": "js/app.js",
+      "raw": 367017,
+      "gzip": 97934,
+      "sha256": "2b72449da4bef5dd"
+    },
+    {
+      "path": "js/prospects-college.js",
+      "raw": 103172,
+      "gzip": 10172,
+      "sha256": "208ea4b79f5f7ebe"
+    },
+    {
+      "path": "js/grading.js",
+      "raw": 99912,
+      "gzip": 34783,
+      "sha256": "b66152ddcf9694c0"
+    },
+    {
+      "path": "js/systems-data-bundle.js",
+      "raw": 89876,
+      "gzip": 16934,
+      "sha256": "cebee9ebb6f31aca"
+    },
+    {
+      "path": "css/style.css",
+      "raw": 77680,
+      "gzip": 16283,
+      "sha256": "43dc672ddc1eb16d"
+    },
+    {
+      "path": "gameday/engine.js",
+      "raw": 68970,
+      "gzip": 18651,
+      "sha256": "f1c3de9901bb9dd0"
+    },
+    {
+      "path": "css/mobile.css",
+      "raw": 39518,
+      "gzip": 8255,
+      "sha256": "236640162b3dee3b"
+    },
+    {
+      "path": "js/workspace-ui.js",
+      "raw": 38488,
+      "gzip": 10797,
+      "sha256": "1c422ce3d7a77cb8"
+    },
+    {
+      "path": "js/draft-engine.js",
+      "raw": 36276,
+      "gzip": 10734,
+      "sha256": "5262bfa805eef429"
+    },
+    {
+      "path": "stadiums/stadiums.js",
+      "raw": 34378,
+      "gzip": 11805,
+      "sha256": "0420df4fe98db24d"
+    }
+  ],
+  "profilesLazy": {
+    "path": "careers/profiles-data.js",
+    "raw": 7264745,
+    "gzip": 620358,
+    "sha256": "7812be445a63ec51"
+  },
+  "newsCache": {
+    "path": "data/news-cache.json",
+    "raw": 40993,
+    "gzip": 6480,
+    "sha256": "61a62a6e56d66aa3"
+  }
+}

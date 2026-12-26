@@ -41,3 +41,5 @@ jobs:
         run: node tests/team-cultures.test.mjs
       - name: Pool sort and trades
         run: node tests/pool-and-trades.test.mjs
+      - name: Phase 0 and 1 integrity
+        run: node tests/phase01-integrity.test.mjs
