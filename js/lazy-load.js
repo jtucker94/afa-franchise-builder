@@ -45,7 +45,7 @@
     }, Promise.resolve());
   }
 
-  var V = "067";
+  var V = "068";
   W.AFALazy = {
     dataSaverOn: dataSaverOn,
     setDataSaver: setDataSaver,

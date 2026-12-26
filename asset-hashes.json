@@ -1,6 +1,6 @@
 {
-  "asset-hashes.json": "0734c3e5af0a04b5",
-  "index.html": "28b3f0ba46512804",
+  "asset-hashes.json": "9862d56c1320e9e3",
+  "index.html": "2c6ed07207332a6e",
   "manifest.json": "57d38a506a37ac4a",
   "apple-touch-icon.png": "c48a0fd05653a44e",
   "icons/icon-192.png": "235b3d83eb6ebe4d",
@@ -50,7 +50,7 @@
   "js/franchise-mode.js": "bb6b75c63ced68c9",
   "js/sideline.js": "ea69968b8d1f8cbd",
   "js/team-cultures.js": "474b78044b2c8e10",
-  "js/brand.js": "660a65e7943a0ab3",
+  "js/brand.js": "6c9d22382cc52f5f",
   "js/offseason-stages.js": "88d4c153623d3ceb",
   "js/team-cities.js": "9a7f1941c683770d",
   "js/feedback.js": "5b07e3931f7edfb0",
@@ -59,7 +59,8 @@
   "js/player-attrs.js": "5e73cbf50e5d38a6",
   "js/trade-desk.js": "7fb74ea96501e3b1",
   "js/hub-menu.js": "710a03f28f24e57c",
-  "js/lazy-load.js": "e004b34af95609dc",
+  "js/lazy-load.js": "583f0a5bc33a06e8",
   "js/season-integrity.js": "f1e49ce6711219fa",
-  "js/app.js": "c4833d53c80b7db2"
+  "js/league-settings.js": "b9873b421ae751d1",
+  "js/app.js": "f9c5b25f67fc5637"
 }
