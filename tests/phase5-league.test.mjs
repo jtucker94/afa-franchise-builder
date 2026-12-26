@@ -20,6 +20,7 @@ check(S.cpuIdentity(10, 4).label === "Contender", "winning club was not a conten
 check(S.cpuIdentity(3, 10).label === "Rebuilder", "losing club was not a rebuilder");
 const app = fs.readFileSync(root + "js/app.js", "utf8");
 check(app.includes("leagueSettingsHTML") && app.includes("Share code"), "league settings are not on the league home");
+check(app.includes("applyShareCode"), "share codes cannot be applied");
 check(app.includes('const STORAGE = "afa-gm-franchise-builder-v029"'), "save key changed");
 
 if (failures.length) {

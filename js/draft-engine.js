@@ -411,8 +411,8 @@
       const age = Number(p.age) || 27;
       if (opts.strategy === "win-now" && age >= 26 && age <= 30) score *= 1.02;
       if (opts.strategy === "patient" && age <= 24) score *= 1.02;
-      const personality = ((hashStr(String(opts.teamId || "") + ":need:" + p.pos) % 1000) / 1000) * 0.04;
-      const jitter = ((hashStr(String(opts.teamId) + ":" + p.id + ":" + pickIndex) % 1000) / 1000) * 0.03;
+      const personality = ((hashStr(String(opts.seed || 2027) + ":" + String(opts.teamId || "") + ":need:" + p.pos) % 1000) / 1000) * 0.04;
+      const jitter = ((hashStr(String(opts.seed || 2027) + ":" + String(opts.teamId) + ":" + p.id + ":" + pickIndex) % 1000) / 1000) * 0.03;
       score *= 1 + personality;
       if (score + jitter > bestScore) { best = p; bestScore = score + jitter; }
     });

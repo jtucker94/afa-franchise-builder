@@ -38,4 +38,4 @@ Repo size is not phone download size. The service worker caches the playable she
 
 ## v0.1 notes
 
-Rosters are 53-man after the founding draft. Simulated results, cap growth, and generated prospects are labeled in the game. Civic Horizon is not part of this project.
+Rosters are 53-man after the founding draft. Simulated results, cap growth, generated prospects, playoff odds, and challenge cards are labeled in the game. Share codes recreate the founding seed, preset, and club. Civic Horizon is not part of this project.
