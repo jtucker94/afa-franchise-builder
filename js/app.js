@@ -82,7 +82,7 @@
 
   function freshState() {
     return {
-      version: "0.1.56",
+      version: "0.1.57",
       phase: "menu",
       mode: null,
       userTeamId: null,
@@ -126,7 +126,8 @@
       realWorldStatus: window.AFARealStatus ? AFARealStatus.blank() : { enabled: false, scope: null, holds: {}, form: null },
       playerState: {},
       transactions: [],
-      offseason: { stage: 0, faOpen: false, cutsConfirmed: false }
+      offseason: { stage: 0, faOpen: false, cutsConfirmed: false },
+      leagueSettings: window.AFALeagueSettings ? AFALeagueSettings.defaults() : { preset: "win-now", seed: 2027 }
     };
   }
 
@@ -256,7 +257,7 @@
     });
     return AFADraft.clashesWithAny(p, owned);
   }
-  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.56";
+  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.57";
   let saveTimer = null;
   let saveQueued = false;
   function save(opts) {
@@ -5484,12 +5485,31 @@
     </section>`;
   }
 
+  function leagueSettingsHTML(team) {
+    if (!window.AFALeagueSettings) return "";
+    if (!state.leagueSettings) state.leagueSettings = AFALeagueSettings.defaults();
+    const s = state.leagueSettings;
+    const rec = records()[team.id] || { w: 0, l: 0 };
+    const identity = AFALeagueSettings.cpuIdentity(rec.w, rec.l);
+    const code = AFALeagueSettings.shareCode(s, team.id);
+    const presets = Object.keys(AFALeagueSettings.PRESETS).map((id) => `<button type="button" class="btn btn-sm ${s.preset === id ? "btn-primary" : ""}" data-preset="${id}">${AFALeagueSettings.PRESETS[id].label}</button>`).join("");
+    return `<section class="panel"><div class="panel-h"><strong>League settings</strong><span class="help">Simulated</span></div>
+      <div class="panel-b">
+        <p class="help">First time: pick a club, hire a coach, then draft. Presets change simulated difficulty, injuries, trade greed, cap growth, and development speed.</p>
+        <div class="btn-row">${presets}</div>
+        <p>Preset ${esc(s.preset)}. Cap growth ${s.capGrowth}. Development speed ${s.developmentSpeed}.</p>
+        <p>Share code <code>${esc(code)}</code>. Same seed and club recreate the founding setup. No server is involved.</p>
+        <p>${esc(displayName(team))} identity: ${esc(identity.label)}. Simulated from this save's record.</p>
+      </div></section>`;
+  }
+
   function renderLeagueHomeHTML(team) {
     return `<div class="league-home">
       <div class="home-stage">
         ${homeMatchupHTML(team)}
         ${afaNewsHTML(team)}
       </div>
+      ${leagueSettingsHTML(team)}
       ${homeMapHTML(team)}
       <div class="home-actions">
         <button class="btn btn-primary" type="button" data-home-tab="lineup">Depth Chart</button>
@@ -6850,6 +6870,14 @@
     });
     document.querySelectorAll("[data-fa-pos]").forEach((b) => {
       b.onclick = () => { ui.faPos = b.getAttribute("data-fa-pos"); if (ui.tablePage) ui.tablePage["free-agents"] = 0; renderHub(); };
+    });
+    document.querySelectorAll("[data-preset]").forEach((b) => {
+      b.onclick = () => {
+        if (!window.AFALeagueSettings) return;
+        state.leagueSettings = AFALeagueSettings.applyPreset(state.leagueSettings, b.getAttribute("data-preset"));
+        save();
+        renderHub();
+      };
     });
     const faSearch = $("fa-search");
     if (faSearch) faSearch.oninput = () => { ui.faQuery = faSearch.value.trim().toLowerCase(); if (ui.tablePage) ui.tablePage["free-agents"] = 0; renderHub(); };

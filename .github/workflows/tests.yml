@@ -45,3 +45,7 @@ jobs:
         run: node tests/phase01-integrity.test.mjs
       - name: Phase 3 balance
         run: node tests/phase3-balance.test.mjs
+      - name: Phase 4 hygiene
+        run: node tests/phase4-hygiene.test.mjs
+      - name: Phase 5 league
+        run: node tests/phase5-league.test.mjs
