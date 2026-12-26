@@ -160,7 +160,7 @@
     }
     _profilesPromise = new Promise((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "careers/profiles-data.js?v=064";
+      s.src = "careers/profiles-data.js?v=066";
       s.async = true;
       s.onload = () => resolve(W.AFAProfiles || {});
       s.onerror = () => reject(new Error("profiles-data.js failed to load"));
