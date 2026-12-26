@@ -195,6 +195,8 @@
     }
     var e = estimate(player);
     if (e != null) {
+      // Unsourced estimates stay out of the elite tier until a public rating exists.
+      if (e > 88) e = 88;
       player.ovr = e;
       player.ovrBase = e;
       player.maddenAnchor = e;

@@ -388,53 +388,32 @@
     const counts = countPositions(roster);
     const pickIndex = opts.pickIndex || 0;
     const round = opts.round || (Math.floor(pickIndex / 32) + 1);
-    const ordered = board.slice().sort((a, b) => consensusValue(b) - consensusValue(a) || String(a.name || "").localeCompare(String(b.name || "")) || String(a.id).localeCompare(String(b.id)));
-    const candidates = ordered.slice(0, reachWindow(round));
-    const without = {};
-    if (opts.leagueRosters) {
-      ["K", "P", "C", "OG", "RB"].forEach((pos) => {
-        let n = 0;
-        const ids = Object.keys(opts.leagueRosters);
-        for (let i = 0; i < ids.length; i++) {
-          const rs = opts.leagueRosters[ids[i]] || [];
-          let found = false;
-          for (let j = 0; j < rs.length; j++) if (rs[j] && rs[j].pos === pos) { found = true; break; }
-          if (!found) n++;
-        }
-        without[pos] = n;
-      });
-    }
+    const kpRound = opts.kpRound == null ? 20 : opts.kpRound;
+    const specialistsOpen = board.some((p) => p.pos !== "K" && p.pos !== "P");
+    if (specialistsOpen && round < kpRound) board = board.filter((p) => p.pos !== "K" && p.pos !== "P");
+    if (!board.length) board = (opts.board || []).filter((p) => p && p.id);
     let best = null;
     let bestScore = -Infinity;
-    candidates.forEach((p) => {
-      let score = consensusValue(p);
-      const have = counts[p.pos] || 0;
-      const starters = STARTER_NEED[p.pos] || 1;
-      const depth = DEPTH_NEED[p.pos] || (starters + 1);
-      const special = p.pos === "K" || p.pos === "P";
-      let need = 1;
-      if (have < starters && !special) need = opts.strategy === "analytics" ? 1.02 : 1.05;
-      else if (have < starters && special && round >= 12) need = 1.04;
-      else if (have < depth && round >= 6 && !special) need = 1.02;
-      else if (have >= depth) need = 0.99;
-      if ((p.pos === "K" || p.pos === "P" || p.pos === "C") && have >= 1) need *= 0.9;
-      if (without[p.pos] != null) {
-        if (have >= 1 && without[p.pos] > 0) need *= 0.86;
-        if (have === 0 && without[p.pos] >= 8) need *= 1.03;
-      }
-      score *= need;
-      if (opts.scheme) {
-        const w = ((opts.scheme.offKeys && opts.scheme.offKeys[p.pos]) || 0) + ((opts.scheme.defKeys && opts.scheme.defKeys[p.pos]) || 0);
-        score *= 1 + 0.02 * Math.min(1, w);
+    const bestOvr = board.reduce((m, p) => Math.max(m, p.ovr || 0), 0);
+    board.forEach((p) => {
+      let need = needMultiplier(p, counts, round);
+      if (round <= 3) need = 1 + (need - 1) * 0.4;
+      if ((p.ovr || 0) >= 95) need = Math.max(need, 1);
+      if (round <= 6 && (p.ovr || 0) < bestOvr - 12) need *= 0.25;
+      if (round <= 6 && need < 0.7 && (p.ovr || 0) >= bestOvr - 12) need = 0.7;
+      const ageFactor = (Number(p.age) || 27) >= 31 ? ageCurve(p, round) : consensusAge(p);
+      let score = consensusValue(p) * need * schemeFactor(p, opts.scheme) * ageFactor;
+      score *= complementFactor(p, roster, opts.scheme);
+      if (typeof opts.availabilityFactor === "function") {
+        const factor = Number(opts.availabilityFactor(p));
+        if (isFinite(factor)) score *= factor;
       }
       const age = Number(p.age) || 27;
       if (opts.strategy === "win-now" && age >= 26 && age <= 30) score *= 1.02;
       if (opts.strategy === "patient" && age <= 24) score *= 1.02;
-      if (typeof opts.availabilityFactor === "function") {
-        const factor = Number(opts.availabilityFactor(p));
-        if (isFinite(factor) && factor < 0.98) score *= 0.97;
-      }
-      const jitter = ((hashStr(String(opts.teamId) + ":" + p.id + ":" + pickIndex) % 1000) / 1000) * 0.05;
+      const personality = ((hashStr(String(opts.teamId || "") + ":need:" + p.pos) % 1000) / 1000) * 0.04;
+      const jitter = ((hashStr(String(opts.teamId) + ":" + p.id + ":" + pickIndex) % 1000) / 1000) * 0.03;
+      score *= 1 + personality;
       if (score + jitter > bestScore) { best = p; bestScore = score + jitter; }
     });
     return best;
@@ -453,7 +432,9 @@
       pickIndex: (round - 1) * 32,
       scheme: opts.scheme,
       strategy: opts.strategy,
-      availabilityFactor: opts.availabilityFactor
+      availabilityFactor: opts.availabilityFactor,
+      kpRound: 6,
+      requirements: false
     });
   }
 
@@ -652,6 +633,7 @@
     for (let i = 0; i < ordered.length && names.length < 260; i++) {
       const n = ordered[i];
       if (blocked.has(foldName(n))) continue;
+      if (n.split(" ")[0] === n.split(" ")[1]) continue;
       if (names.some((x) => foldName(x) === foldName(n))) continue;
       names.push(n);
       blocked.add(foldName(n));
@@ -669,7 +651,9 @@
       const weight = band[2] + Math.floor(sizeRng() * (band[3] - band[2] + 1));
       const ft = Math.floor(heightIn / 12);
       const inch = heightIn % 12;
-      const ovr = Math.max(58, Math.min(84, Math.round(82 - (i / Math.max(1, n - 1)) * 22)));
+      const classSwing = (hashStr("afa-gen-strength:" + y) % 7) - 3;
+      let ovr = Math.max(58, Math.min(84, Math.round(82 - (i / Math.max(1, n - 1)) * 22 + classSwing)));
+      if ((pos === "K" || pos === "P") && ovr > 72) ovr = 72;
       const age = 21 + (hashStr("afa-gen-age:" + y + ":" + i) % 3);
       out.push({
         id: "gen_" + y + "_" + String(i + 1).padStart(3, "0"),

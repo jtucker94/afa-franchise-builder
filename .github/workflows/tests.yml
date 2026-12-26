@@ -43,3 +43,5 @@ jobs:
         run: node tests/pool-and-trades.test.mjs
       - name: Phase 0 and 1 integrity
         run: node tests/phase01-integrity.test.mjs
+      - name: Phase 3 balance
+        run: node tests/phase3-balance.test.mjs

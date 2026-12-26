@@ -82,7 +82,7 @@
 
   function freshState() {
     return {
-      version: "0.1.54",
+      version: "0.1.55",
       phase: "menu",
       mode: null,
       userTeamId: null,
@@ -256,7 +256,7 @@
     });
     return AFADraft.clashesWithAny(p, owned);
   }
-  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.54";
+  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.55";
   let saveTimer = null;
   let saveQueued = false;
   function save(opts) {
@@ -3548,7 +3548,7 @@
       <div class="rec-card">
         <div class="kicker">${keeperLeft.length && state.userTeamId === team.id ? "Imported keeper" : (desk === "assisted" ? "Recommended pick" : "Best available by need")}</div>
         ${rec ? `<h3>${rec.name}</h3>
-          <div><span class="pos-pill pos-${rec.pos}">${rec.pos}</span> · <span class="${ovrClass(rec.ovr)}">${rec.ovr} OVR</span> · Age ${rec.age}${rec.fictional ? " · Fictional" : ""}</div>` : "<p>Board is empty.</p>"}
+          <div><span class="pos-pill pos-${rec.pos}">${rec.pos}</span> · <span class="${ovrClass(rec.ovr)}">${rec.ovr} OVR</span>${rec.ratingBasis === "madden-scale-estimate" ? " · Est." : ""} · Age ${rec.age}${rec.fictional ? " · Fictional" : ""}</div>` : "<p>Board is empty.</p>"}
         <div class="needs">${needs.length ? "<span class='help'>Starters open</span> " + needs.map((p) => `<span class="pos-pill pos-${p}">${p}</span>`).join("") : ""}${depthNeeds.length ? " <span class='help'>Depth</span> " + depthNeeds.slice(0, 6).map((p) => `<span class="pos-pill pos-${p}">${p}</span>`).join("") : ""}${!needs.length && !depthNeeds.length ? "<span class='help'>Starter groups filled</span>" : ""}</div>
         <div class="btn-row" style="justify-content:flex-start;margin-top:10px">
           <button class="btn btn-primary btn-sm" id="btn-take-rec" ${rec ? "" : "disabled"}>Draft ${rec ? rec.name.split(" ").slice(-1)[0] : ""}</button>
@@ -4479,15 +4479,19 @@
       if (bias.spend < 0 && offer.urgency < 3) return;
       const id = "shop-" + t.id + "-w" + state.week;
       if (state.tradeInbox.some((row) => row.id === id)) return;
-      const want = mine.slice().sort((a, b) => b.ovr - a.ovr)[0];
+      const needPos = needs[0];
+      const want = mine.filter((p) => !needPos || p.pos === needPos).sort((a, b) => b.ovr - a.ovr)[0] || mine.slice().sort((a, b) => b.ovr - a.ovr)[0];
       if (!want) return;
+      const sweetener = (state.ownedPicks || []).find((pk) => pk.ownerTeamId === t.id && pk.year !== 2029 && pk.round >= 2);
       state.tradeInbox.push({
         id: id,
         from: t.id,
-        kind: "inquiry",
+        kind: sweetener ? "offer" : "interest",
         send: [],
+        sendPicks: sweetener ? [sweetener.id] : [],
         want: [want.id],
         status: "pending",
+        expiresWeek: (state.week || 1) + 2,
         reason: offer.reason,
         week: state.week,
         simulated: true
@@ -5070,6 +5074,7 @@
     const dead = teamDead(team.id);
     const windowState = window.AFATradeDesk ? AFATradeDesk.tradeWindow(state) : { label: "Trade window", detail: "" };
     const rows = rosterOf(team.id).slice().sort((a, b) => ((b.contract && b.contract.capHit) || 0) - ((a.contract && a.contract.capHit) || 0)).slice(0, 16);
+    state.tradeInbox = (state.tradeInbox || []).filter((row) => !row || row.status !== "pending" || row.expiresWeek == null || (state.week || 1) <= row.expiresWeek);
     const offers = (state.tradeInbox || []).filter((row) => row && row.status === "pending");
     const offerRows = offers.slice(0, 6).map((row) => {
       const from = teamById(row.from);
@@ -6180,7 +6185,7 @@
     const fair = packageFairness(send, receive);
     // A pick haul counts as the "return" for a star — soften the star-for-nobody penalty when picks come back
     // Star-for-nobody fairness only applies to player-only deals; picks are the return otherwise
-    if (!receivePicks.length && !sendPicks.length) gain += fair;
+    gain += fair;
     const hasReceive = receive.length + receivePicks.length > 0;
     const hasSend = send.length + sendPicks.length > 0;
 
@@ -6198,11 +6203,6 @@
       status = "reject";
       label = "Rejected";
       detail = "One-sided deals never clear the clubhouse.";
-    } else if (send.some((p) => isCornerstone(clubId, p)) && net < greed + 40) {
-      status = "reject";
-      label = "Rejected — cornerstone";
-      const star = send.find((p) => isCornerstone(clubId, p));
-      detail = displayName(teamById(clubId)) + " will not move " + star.name + " without a clear overpay.";
     } else if (net >= greed + 12) {
       status = "accept";
       label = "Accepted";
@@ -6356,8 +6356,8 @@
         <div class="panel-h"><strong>${displayName(team)}</strong><span class="help">Tap to add · value shown</span></div>
         <div class="panel-b">
           <div id="${key}-sel">
-            ${selected.map((p) => `<div class="sel-pill"><span class="jersey">#${jerseyNum(p)}</span> ${p.name} · ${p.pos} ${p.ovr} · TV ${playerTradeValue(p)}<button class="btn btn-sm" data-un${key}="${p.id}">×</button></div>`).join("")}
-            ${selPicks.map((pk) => `<div class="sel-pill pick-pill">${pickLabel(pk)} · TV ${pickTradeValue(pk)}<button class="btn btn-sm" data-un${key}pick="${pk.id}">×</button></div>`).join("")}
+            ${selected.map((p) => `<div class="sel-pill"><span class="jersey">#${jerseyNum(p)}</span> ${p.name} · ${p.pos} ${p.ovr} · Trade value ${playerTradeValue(p)}<button class="btn btn-sm" data-un${key}="${p.id}">×</button></div>`).join("")}
+            ${selPicks.map((pk) => `<div class="sel-pill pick-pill">${pickLabel(pk)} · Trade value ${pickTradeValue(pk)}<button class="btn btn-sm" data-un${key}pick="${pk.id}">×</button></div>`).join("")}
             ${selected.length || selPicks.length ? "" : "<p class='help'>No players or picks on this side yet.</p>"}
           </div>
           ${playerTable("trade-" + key, rosterOf(team.id).map((p) => Object.assign({}, p, { tv: playerTradeValue(p) })), [["ovr", "OVR"], ["name", "Player"], ["pos", "Pos"], ["tv", "TV"]], (p) => {
@@ -6904,7 +6904,13 @@
 
   /* ---------- FUTURE DRAFT PICKS (Madden-style) ---------- */
   const PICK_YEARS_AHEAD = 3;
-  const COLLEGE_ROUNDS = 7;
+    const COLLEGE_ROUNDS = 7;
+  function collegeRoundsForYear(year) {
+    const policy = window.AFADraft ? AFADraft.classPolicy(year, collegePool()) : "real";
+    if (policy !== "real") return COLLEGE_ROUNDS;
+    const n = prospectsForYear(year).length;
+    return Math.max(1, Math.min(COLLEGE_ROUNDS, Math.floor(n / 32)));
+  }
   function futurePickOverall(pk) {
     if (!pk) return 1;
     if (pk.overall != null && pk.pickInRound != null) return Number(pk.overall);
@@ -6914,17 +6920,18 @@
     return (Number(pk.round) - 1) * 32 + slot;
   }
   function pickLabel(pk, short) {
-    const label = spotLabel(futurePickOverall(pk));
     const orig = teamById(pk.originalTeamId);
-    const via = pk && pk.originalTeamId !== pk.ownerTeamId ? " via " + (orig ? orig.city : pk.originalTeamId) : "";
-    return (short || !pk ? "" : pk.year + " ") + label + via;
+    const via = orig ? " via " + orig.city : "";
+    const frozen = pk && pk.year === 2029 ? " · No 2029 class loaded" : "";
+    return (pk ? pk.year + " " : "") + "R" + (pk && pk.round ? pk.round : "?") + via + frozen;
   }
   function makePickObj(year, round, teamId) {
     return { id: "pick_" + year + "_r" + round + "_" + teamId, year, round, originalTeamId: teamId, ownerTeamId: teamId };
   }
   function buildPicksForYear(year) {
     const out = [];
-    for (let r = 1; r <= COLLEGE_ROUNDS; r++) TEAMS.forEach((t) => out.push(makePickObj(year, r, t.id)));
+    const rounds = collegeRoundsForYear(year);
+    for (let r = 1; r <= rounds; r++) TEAMS.forEach((t) => out.push(makePickObj(year, r, t.id)));
     return out;
   }
   function ensurePicks() {
@@ -6932,11 +6939,11 @@
     if (typeof state.seasonYear !== "number") state.seasonYear = 2027;
     if (typeof state.draftYear !== "number") state.draftYear = state.seasonYear;
     if (!Array.isArray(state.collegeDrafted)) state.collegeDrafted = [];
+    registerCollegeProspects();
     if (!Array.isArray(state.ownedPicks) || !state.ownedPicks.length) {
       state.ownedPicks = [];
       for (let y = state.draftYear; y < state.draftYear + PICK_YEARS_AHEAD; y++) state.ownedPicks = state.ownedPicks.concat(buildPicksForYear(y));
     }
-    registerCollegeProspects();
   }
   function pickById(id) { return (state.ownedPicks || []).find((pk) => pk.id === id) || null; }
   function picksOwnedBy(teamId) {
@@ -6958,7 +6965,9 @@
     const M = window.AFASystems && window.AFASystems.market;
     if (M && typeof M.pickMarketValue === "function") {
       try {
-        const v = M.pickMarketValue(pk, { draftYear: state.draftYear || 2027, standingsOrder: standingsOrder() });
+        const order = standingsOrder();
+        const idx = order.indexOf(pk.originalTeamId);
+        const v = M.pickMarketValue(pk, { currentYear: state.draftYear || 2027, standingsIndex: idx >= 0 ? idx : 15 });
         if (typeof v === "number" && isFinite(v)) return Math.max(1, Math.round(v));
         if (v && typeof v.value === "number") return Math.max(1, Math.round(v.value));
       } catch (e) {}
@@ -7121,7 +7130,8 @@
     if (!state.collegeDraft) {
       const slotOrder = standingsOrder();
       const order = [];
-      for (let r = 1; r <= COLLEGE_ROUNDS; r++) {
+      const rounds = collegeRoundsForYear(year);
+      for (let r = 1; r <= rounds; r++) {
         slotOrder.forEach((orig) => {
           const overall = order.length + 1;
           const spot = window.AFADraft ? AFADraft.pickSpot(overall, 32) : { overall: overall, round: r, pick: ((overall - 1) % 32) + 1 };
@@ -7350,8 +7360,9 @@
         <div class="panel"><div class="panel-h"><strong>Prospect board</strong><span class="help">${cd.board.length} available · click to draft</span></div>
           <div class="panel-b">
             <div class="chips">${["ALL"].concat(POSITIONS).map((p) => `<button class="chip ${pos === p ? "on" : ""}" data-cpos="${p}">${p}</button>`).join("")}</div>
+            <p class="help">Scouting fog is simulated. The board shows a projected range until the player is drafted. True projected overall is revealed after the pick.</p>
             <p class="help rookie-proj-note">Proj OVR is a <b>projected rookie rating</b> on a Madden-style curve from each prospect's big-board rank (top-5 pick ≈ 75–78, end of round 1 ≈ 70, day 3 ≈ 55–64). It is not an EA Madden number; EA has not rated these players yet.</p>
-            ${playerTable("college-board", pool.map((p) => Object.assign({}, p, { projRd: p.boardRank ? (p.boardRank <= 224 ? Math.ceil(p.boardRank / 32) : 8) : 9 })), [["ovr", "Proj OVR"], ["projRd", "Proj Rd"], ["name", "Prospect"], ["pos", "Pos"], ["college", "College"], ["age", "Age"]], (p) => `<tr data-cpick="${p.id}" data-scout="${p.id}" data-player-id="${p.id}" class="${mine ? "" : "dim"}"><td class="${ovrClass(p.ovr)}">${p.ovr}</td><td>${p.projRd <= 7 ? "R" + p.projRd : "UDFA"}</td><td class="name-col">${p.name}${p.fictional ? " <span class='help'>(Fictional)</span>" : ""} <button type="button" class="btn btn-sm" data-profile="${p.id}" title="Full profile" onclick="event.stopPropagation()">▣</button></td><td><span class="pos-pill pos-${p.pos}">${p.pos}</span></td><td>${p.fictional ? "Fictional" : (p.college || "—")}</td><td>${p.age == null ? "—" : p.age}</td></tr>`)}
+            ${playerTable("college-board", pool.map((p) => Object.assign({}, p, { projRd: p.boardRank ? (p.boardRank <= 224 ? Math.ceil(p.boardRank / 32) : 8) : 9 })), [["ovr", "Proj OVR"], ["projRd", "Proj Rd"], ["name", "Prospect"], ["pos", "Pos"], ["college", "College"], ["age", "Age"]], (p) => `<tr data-cpick="${p.id}" data-scout="${p.id}" data-player-id="${p.id}" class="${mine ? "" : "dim"}"><td class="${ovrClass(p.ovr)}">${Math.max(40, (p.ovr || 60) - 4)}–${Math.min(99, (p.ovr || 60) + 4)}</td><td>${p.projRd <= 7 ? "R" + p.projRd : "UDFA"}</td><td class="name-col">${p.name}${p.fictional ? " <span class='help'>(Fictional)</span>" : ""} <button type="button" class="btn btn-sm" data-profile="${p.id}" title="Full profile" onclick="event.stopPropagation()">▣</button></td><td><span class="pos-pill pos-${p.pos}">${p.pos}</span></td><td>${p.fictional ? "Fictional" : (p.college || "—")}</td><td>${p.age == null ? "—" : p.age}</td></tr>`)}
           </div></div>
         <div class="panel"><div class="panel-h"><strong>Pick feed</strong></div><div class="panel-b">${feed}</div></div>
       </div>
@@ -7398,6 +7409,17 @@
     }
     const dup = ui.offer.filter((id) => ui.ask.includes(id));
     if (dup.length) { toast("Same player listed on both sides."); return; }
+    const tradedPicks = (ui.offerPicks || []).concat(ui.askPicks || []).map(pickById).filter(Boolean);
+    if (tradedPicks.some((pk) => pk.year === 2029)) {
+      toast("No 2029 class loaded — that pick cannot be traded.");
+      return;
+    }
+    const leftAfter = (state.rosters[left] || []).length - ui.offer.length + ui.ask.length;
+    const rightAfter = (state.rosters[right] || []).length - ui.ask.length + ui.offer.length;
+    if (leftAfter > 53 || rightAfter > 53) {
+      toast("Trade rejected — a club would go over 53 players.");
+      return;
+    }
     // Cap overflow projection
     function projectedCap(teamId, addIds, remIds) {
       let hit = teamCapHit(teamId);

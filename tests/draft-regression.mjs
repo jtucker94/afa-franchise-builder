@@ -70,12 +70,12 @@ const supply = {};
 PLAYERS.forEach((p) => { supply[p.pos] = (supply[p.pos] || 0) + 1; });
 
 check(appSrc.includes('const STORAGE = "afa-gm-franchise-builder-v029"'), "save key changed");
-check(appSrc.includes('version: "0.1.54"'), "display version not 0.1.54");
+check(appSrc.includes('version: "0.1.55"'), "display version not 0.1.55");
 check(appSrc.includes("/^0\\.1(\\.\\d+)?$/"), "load no longer accepts older 0.1.x saves");
 check(appSrc.includes("AFADraft.commitPick"), "app makePick does not call commitPick");
 check(appSrc.includes("AFADraft.recommend("), "app recommend does not call the engine");
 check(!appSrc.includes("playerId = k[0].id"), "keeper click still silently replaces the chosen player");
-check(fs.readFileSync(root + "sw.js", "utf8").includes('const SW_VERSION = "v064"') && fs.readFileSync(root + "sw.js", "utf8").includes("cache first, no background revalidation"), "service worker cache not v064");
+check(fs.readFileSync(root + "sw.js", "utf8").includes('const SW_VERSION = "v065"') && fs.readFileSync(root + "sw.js", "utf8").includes("cache first, no background revalidation"), "service worker cache not v065");
 
 // Identity: same-name different humans stay apart. Verified listing dupes collapse.
 const byId = Object.create(null);
@@ -253,7 +253,8 @@ Object.keys(D.STARTER_NEED).forEach((pos) => {
 function runCollege(year, players, priorRosters, priorPeople) {
   const slotOrder = TEAMS.slice();
   const orderC = [];
-  for (let r = 1; r <= 7; r++) slotOrder.forEach((orig, k) => orderC.push({ overall: orderC.length + 1, round: r, pick: k + 1, originalTeamId: orig, ownerTeamId: orig }));
+  const rounds = year === 2027 ? 5 : year === 2028 ? 4 : 7;
+  for (let r = 1; r <= rounds; r++) slotOrder.forEach((orig, k) => orderC.push({ overall: orderC.length + 1, round: r, pick: k + 1, originalTeamId: orig, ownerTeamId: orig }));
   let cd = { year: year, order: orderC, idx: 0, board: players.map((p) => p.id), picks: [], rosters: {} };
   TEAMS.forEach((id) => { cd.rosters[id] = (priorRosters[id] || []).slice(); });
   const lookup = (id) => byId[id];
@@ -286,8 +287,8 @@ TEAMS.forEach((id) => {
 });
 const class2027 = draftableReal(2027);
 const seasonal = runCollege(2027, class2027, priorRosters, priorPeople.slice());
-check(seasonal.cd.picks.length === Math.min(224, class2027.length), "2027 draft pick count " + seasonal.cd.picks.length + " class " + class2027.length);
-check(seasonal.unfilled === 224 - class2027.length, "2027 exhaustion not reported (" + seasonal.unfilled + " unfilled, class " + class2027.length + ")");
+check(seasonal.cd.picks.length === Math.min(160, class2027.length), "2027 draft pick count " + seasonal.cd.picks.length + " class " + class2027.length);
+check(seasonal.unfilled === 0, "2027 draft left picks unfilled (" + seasonal.unfilled + ")");
 check(seasonal.cd.picks.every((pk) => class2027.some((p) => p.id === pk.playerId)), "2027 draft used someone outside the real class");
 check(seasonal.cd.picks.every((pk) => !byId[pk.playerId].fictional && !byId[pk.playerId].generated), "2027 draft included a fictional prospect");
 const drafted2027 = seasonal.cd.picks.map((pk) => byId[pk.playerId]);
