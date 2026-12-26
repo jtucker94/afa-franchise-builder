@@ -82,7 +82,7 @@
 
   function freshState() {
     return {
-      version: "0.1.52",
+      version: "0.1.53",
       phase: "menu",
       mode: null,
       userTeamId: null,
@@ -123,7 +123,10 @@
       playoffs: null,
       coachPool: null,
       liveDataEffects: false,
-      realWorldStatus: window.AFARealStatus ? AFARealStatus.blank() : { enabled: false, scope: null, holds: {}, form: null }
+      realWorldStatus: window.AFARealStatus ? AFARealStatus.blank() : { enabled: false, scope: null, holds: {}, form: null },
+      playerState: {},
+      transactions: [],
+      offseason: { stage: 0, faOpen: false, cutsConfirmed: false }
     };
   }
 
@@ -253,13 +256,27 @@
     });
     return AFADraft.clashesWithAny(p, owned);
   }
-  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.52";
-  function save() {
+  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.53";
+  let saveTimer = null;
+  let saveQueued = false;
+  function save(opts) {
+    const immediate = !opts || opts.immediate !== false;
+    if (!immediate) {
+      saveQueued = true;
+      if (saveTimer) return;
+      saveTimer = setTimeout(() => { saveTimer = null; if (saveQueued) save({ immediate: true }); }, 500);
+      return;
+    }
+    saveQueued = false;
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
     try {
       enforceUniquePlayers();
       captureActivePhase();
       state.version = APP_VERSION;
       try { captureRatingDeltas(); } catch (e) { /* ratings stay anchored */ }
+      try {
+        if (window.AFASeasonIntegrity) state.playerState = AFASeasonIntegrity.capturePlayerState(allPlayersList());
+      } catch (e) { /* player state stays on the live objects */ }
       const payload = {
         version: APP_VERSION,
         savedAt: Date.now(),
@@ -317,7 +334,7 @@
         return false;
       }
       const ver = savedState.version || parsed.version;
-      if (![APP_VERSION,"0.1.52","0.1.51","0.1.50","0.1.49","0.1.48","0.1.47","0.1.46","0.1.45","0.1.44","0.1.43","0.1.42","0.1.41","0.1.40","0.1.39","0.1.38","0.1.37","0.1.36","0.1.35","0.1.34","0.1.33","0.1.32","0.1.31","0.1.30","0.1.29","0.1.28","0.1.27","0.1.26","0.1.25","0.1.24","0.1.23","0.1.22","0.1.21","0.1.20","0.1.19","0.1.17","0.1.16","0.1.15","0.1.14","0.1.13","0.1.12","0.1.11","0.1.10","0.1.9","0.1.8","0.1.7","0.1.6","0.1.5","0.1.4","0.1.3","0.1.2","0.1.1","0.1"].includes(ver)) return false;
+      if (!/^0\.1(\.\d+)?$/.test(String(ver || ""))) return false;
       state = Object.assign(freshState(), savedState);
       state.version = APP_VERSION;
       try { normalizeDraftLabels(); } catch (e) { console.warn("draft label migrate", e); }
@@ -332,12 +349,16 @@
       if (!state.gamePlans) state.gamePlans = {};
       if (!state.trainingFocus) state.trainingFocus = {};
       if (!state.morale) state.morale = {};
-      if (!state.offseason) state.offseason = { stage: 0 };
+      if (!state.offseason) state.offseason = { stage: 0, faOpen: false, cutsConfirmed: false };
+      if (!state.playerState || typeof state.playerState !== "object") state.playerState = {};
+      if (!Array.isArray(state.transactions)) state.transactions = [];
+      if (window.AFASeasonIntegrity) state.deadCap = AFASeasonIntegrity.migrateDeadCap(state.deadCap);
       if (state.gradingNorms && window.AFAGrading) {
         try { window.AFAGrading.importNorms(state.gradingNorms); } catch (e) {}
       }
       try { seedGradesAndContracts(false); } catch (e) { console.warn("seed migrate", e); }
       try { restoreRatingDeltas(); } catch (e) { console.warn("rating deltas", e); }
+      try { restorePlayerState(); } catch (e) { console.warn("player state", e); }
       try { ensureStadiums(); } catch (e) { console.warn("stadiums migrate", e); }
       try { ensureDynasty(); } catch (e) { console.warn("dynasty migrate", e); }
       if (typeof state.clockLimit !== "number") state.clockLimit = 15;
@@ -356,6 +377,8 @@
       if (!Array.isArray(ui.askPicks)) ui.askPicks = [];
       if (state.phase === "hub" || state.seasonStarted) ensurePicks();
       try { rehydrateGeneratedClasses(); } catch (e) { console.warn("generated class", e); }
+      try { restorePlayerState(); } catch (e) { console.warn("player state", e); }
+      try { dropRetiredFromLeague(); } catch (e) { console.warn("retired sweep", e); }
       try { enforceUniquePlayers(); } catch (e) { console.warn("dedupe", e); }
       return true;
     } catch (e) {
@@ -744,7 +767,7 @@
   function logoImg(team, size) {
     const cls = "logo" + (size === "lg" ? " lg" : size === "sm" ? " sm" : "");
     return '<img class="' + cls + '" data-peek-team="' + team.id + '" src="logos/' + team.logo + '" alt="' + displayName(team) +
-      '" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'grid\'">' +
+      '" loading="lazy" decoding="async" width="40" height="40" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'grid\'">' +
       '<div class="' + cls + ' fallback" data-peek-team="' + team.id + '" style="display:none;background:' + team.primary + '">' + team.abbr + '</div>';
   }
 
@@ -910,11 +933,15 @@
 
   function openDirectory() {
     showScreen("directory");
-    if (window.AFADirectory) AFADirectory.mount($("directory-root"));
+    const mount = () => { if (window.AFADirectory) AFADirectory.mount($("directory-root")); };
+    if (window.AFALazy && AFALazy.workspace) AFALazy.workspace().then(mount).catch(() => mount());
+    else mount();
   }
   function openScouting() {
     showScreen("scouting");
-    if (window.AFAScouting) AFAScouting.mount($("scouting-root"));
+    const mount = () => { if (window.AFAScouting) AFAScouting.mount($("scouting-root")); };
+    if (window.AFALazy && AFALazy.workspace) AFALazy.workspace().then(mount).catch(() => mount());
+    else mount();
   }
 
   function slotSummary(slot) {
@@ -2211,6 +2238,30 @@
     });
     state.ratingDeltas = d;
   }
+  function restorePlayerState() {
+    if (!window.AFASeasonIntegrity) return;
+    AFASeasonIntegrity.applyPlayerState(playerById, state.playerState || {});
+  }
+
+  function dropRetiredFromLeague() {
+    TEAMS.forEach((t) => {
+      state.rosters[t.id] = (state.rosters[t.id] || []).filter((id) => {
+        const p = playerById(id);
+        return !(p && p.retired);
+      });
+    });
+    state.fa = (state.fa || []).filter((id) => {
+      const p = playerById(id);
+      return !(p && p.retired);
+    });
+  }
+
+  function logTransaction(kind, text) {
+    if (!state.transactions) state.transactions = [];
+    state.transactions.push({ at: Date.now(), year: state.seasonYear, week: state.week, kind: kind, text: text, simulated: true });
+    if (state.transactions.length > 80) state.transactions = state.transactions.slice(-80);
+  }
+
   function restoreRatingDeltas() {
     const d = state.ratingDeltas;
     if (!d) return;
@@ -2272,6 +2323,7 @@
   function teamDead(teamId) {
     const bag = state.deadCap && state.deadCap[teamId];
     if (!bag) return 0;
+    if (window.AFASeasonIntegrity) return AFASeasonIntegrity.teamDeadTotal(bag);
     return Object.keys(bag).reduce((sum, key) => sum + (Number(bag[key]) || 0), 0);
   }
 
@@ -2524,7 +2576,11 @@
 
   function refillRostersFromFA() {
     rebuildFreeAgency();
-    TEAMS.forEach((t) => {
+    const order = TEAMS.map((t) => t.id);
+    const seed = hashStr("refill:" + (state.seasonYear || 2027) + ":" + (state.week || 1));
+    order.sort((a, b) => hashStr(a + ":" + seed) - hashStr(b + ":" + seed));
+    order.forEach((tid) => {
+      const t = teamById(tid);
       let roster = (state.rosters[t.id] || []).slice();
       let n = 0;
       while (roster.length < 53 && n++ < 80) {
@@ -2535,9 +2591,14 @@
           (state.rosters[tm.id] || []).forEach((id) => { const p = playerById(id); if (p) owned.push(p); });
         });
         const faPlayers = (state.fa || []).map(playerById).filter((p) => p && !p.retired && !(window.AFADraft && AFADraft.clashesWithAny(p, owned)));
-        const pick = window.AFADraft ? AFADraft.pickFreeAgent(mine, faPlayers) : faPlayers[0];
+        const affordable = faPlayers.filter((p) => {
+          const hit = (p.contract && Number(p.contract.capHit)) || 1500000;
+          return teamCapHit(t.id) + hit <= (state.salaryCap || AFA_CAP);
+        });
+        const pick = window.AFADraft ? AFADraft.pickFreeAgent(mine, affordable) : affordable[0];
         if (!pick) break;
         roster.push(pick.id);
+        state.rosters[t.id] = roster;
         state.fa = (state.fa || []).filter((id) => {
           if (id === pick.id) return false;
           const p = playerById(id);
@@ -2548,9 +2609,88 @@
             if (window.AFABridge && AFABridge.veteranContractFor) pick.contract = AFABridge.veteranContractFor(pick, state.seasonYear || 2026);
           } catch (e) {}
         }
+        logTransaction("sign", displayName(t) + " signed " + pick.name + " in the simulated refill.");
       }
       state.rosters[t.id] = roster;
     });
+  }
+
+  function beginOffseasonRollover() {
+    if (state.offseasonRolloverYear === state.seasonYear) return;
+    state.offseasonRolloverYear = state.seasonYear;
+    state.offseason = { stage: 0, faOpen: false, cutsConfirmed: false, resignDone: false };
+    if (window.AFASeasonIntegrity) {
+      state.deadCap = AFASeasonIntegrity.migrateDeadCap(state.deadCap);
+      AFASeasonIntegrity.amortizeDeadCap(state);
+      const expired = AFASeasonIntegrity.decrementContracts(allPlayersList());
+      state.expiringIds = expired.map((p) => p.id);
+      state.salaryCap = AFASeasonIntegrity.growCap(state.salaryCap || AFA_CAP);
+    }
+    logTransaction("rollover", "Simulated cap is now " + formatMoney(state.salaryCap) + ". Contracts ticked down one year.");
+  }
+
+  function resignPlayer(pid) {
+    const p = playerById(pid);
+    const teamId = viewTeamId();
+    if (!p || !p.contract) return;
+    if ((state.rosters[teamId] || []).indexOf(pid) < 0) { toast("That player is not on this roster."); return; }
+    const hit = teamCapHit(teamId);
+    if (hit > (state.salaryCap || AFA_CAP)) { toast("Re-sign blocked — this club is over the simulated cap."); return; }
+    p.contract.yearsRemaining = Math.max(2, (p.contract.yearsRemaining | 0) + 2);
+    state.expiringIds = (state.expiringIds || []).filter((id) => id !== pid);
+    logTransaction("resign", (teamById(teamId) ? displayName(teamById(teamId)) : "Club") + " re-signed " + p.name + ".");
+    save();
+    renderHub();
+  }
+
+  function advanceOffseasonStage() {
+    if (!state.seasonDone) { toast("Finish the season before advancing the offseason."); return; }
+    if (!state.offseason) state.offseason = { stage: 0 };
+    const stages = window.AFA_OFFSEASON_STAGES || [];
+    const idx = state.offseason.stage | 0;
+    const current = stages[idx];
+    const id = current && current.id;
+    if (id === "staff" && !window.confirm("Confirm staff review? Vacant desks stay open until you hire.")) return;
+    if (id === "resign" && !state.offseason.resignDone) {
+      const left = (state.expiringIds || []).filter((pid) => {
+        const p = playerById(pid);
+        return p && p.contract && (p.contract.yearsRemaining | 0) <= 0;
+      });
+      if (left.length && !window.confirm("Skip remaining re-signings? Unsigned expired deals become free agents.")) return;
+      releaseExpiredUnsigned();
+      state.offseason.resignDone = true;
+    }
+    if (id === "fa") {
+      if (!window.confirm("Close free agency and let clubs refill under the simulated cap?")) return;
+      try { refillRostersFromFA(); } catch (e) { console.warn("fa refill", e); }
+      state.offseason.faOpen = false;
+    }
+    if (id === "camp" && !state.offseason.cutsConfirmed) {
+      if (!window.confirm("Cut every club down to 53? Dead money is charged on those cuts.")) return;
+      state.offseason.cutsConfirmed = true;
+    }
+    state.offseason.stage = Math.min(stages.length - 1, idx + 1);
+    save();
+    renderHub();
+  }
+
+  function releaseExpiredUnsigned() {
+    const ids = state.expiringIds || [];
+    ids.forEach((id) => {
+      const p = playerById(id);
+      if (!p || !p.contract || (p.contract.yearsRemaining | 0) > 0) return;
+      const owner = TEAMS.find((t) => (state.rosters[t.id] || []).indexOf(id) >= 0);
+      if (!owner) return;
+      if (owner.id !== state.userTeamId && (p.ovr || 0) >= 78 && teamCapHit(owner.id) + (Number(p.contract.capHit) || 0) <= (state.salaryCap || AFA_CAP)) {
+        p.contract.yearsRemaining = 2;
+        logTransaction("resign", displayName(owner) + " re-signed " + p.name + " on a simulated deal.");
+        return;
+      }
+      state.rosters[owner.id] = (state.rosters[owner.id] || []).filter((x) => x !== id);
+      if (state.fa.indexOf(id) < 0) state.fa.push(id);
+      logTransaction("expire", p.name + " reached free agency after a simulated contract expired.");
+    });
+    state.expiringIds = [];
   }
 
   function clearLeagueInjuries() {
@@ -2938,8 +3078,17 @@
     const sorted = window.AFASort ? AFASort.sort(rows, screen, columns[0][0], "desc") : rows.slice();
     const chrome = window.AFASort ? AFASort.select(screen, columns) : "";
     const thead = window.AFASort ? AFASort.head(screen, columns) : "<tr>" + columns.map((col) => `<th>${col[1]}</th>`).join("") + "</tr>";
-    const body = sorted.map(rowHtml).join("") || (emptyHtml || `<tr><td colspan="${columns.length}" class="help">None.</td></tr>`);
-    return `<div class="sortable-player-table" data-sort-screen="${screen}">${chrome}<div class="pool-scroll"><table class="player-table"><thead>${thead}</thead><tbody>${body}</tbody></table></div></div>`;
+    const pageSize = 80;
+    if (!ui.tablePage) ui.tablePage = {};
+    const maxPage = Math.max(0, Math.ceil(sorted.length / pageSize) - 1);
+    const page = Math.max(0, Math.min(maxPage, ui.tablePage[screen] | 0));
+    ui.tablePage[screen] = page;
+    const slice = sorted.length > pageSize ? sorted.slice(page * pageSize, page * pageSize + pageSize) : sorted;
+    const body = slice.map(rowHtml).join("") || (emptyHtml || `<tr><td colspan="${columns.length}" class="help">None.</td></tr>`);
+    const pager = sorted.length > pageSize
+      ? `<div class="btn-row table-pager"><button type="button" class="btn btn-sm" data-page-screen="${screen}" data-page-dir="-1" ${page <= 0 ? "disabled" : ""}>Prev</button><span class="help">${page * pageSize + 1}–${Math.min(sorted.length, (page + 1) * pageSize)} of ${sorted.length}</span><button type="button" class="btn btn-sm" data-page-screen="${screen}" data-page-dir="1" ${page >= maxPage ? "disabled" : ""}>Next</button></div>`
+      : "";
+    return `<div class="sortable-player-table" data-sort-screen="${screen}">${chrome}${pager}<div class="pool-scroll"><table class="player-table"><thead>${thead}</thead><tbody>${body}</tbody></table></div>${pager}</div>`;
   }
 
   function renderDraftedHTML(team) {
@@ -4257,8 +4406,8 @@
       if (!state.playoffs || state.playoffs.year !== state.seasonYear) runPlayoffs();
       dynastyEndSeason();
       stadiumOffseason();
-      refillRostersFromFA();
       clearLeagueInjuries();
+      beginOffseasonRollover();
       // Soft chemistry mean-reversion so Y2+ scoring stays near target (continuity decays, units drift to 55)
       if (state.chemistry) {
         Object.keys(state.chemistry).forEach((tid) => {
@@ -4464,10 +4613,14 @@
     else if (ui.hubTab === "slate") body.innerHTML = renderSlateHTML();
     else if (ui.hubTab === "roster") body.innerHTML = renderRosterHTML(vt);
     else if (ui.hubTab === "players") {
-      body.innerHTML = '<div id="players-tab" style="height:75vh"></div>';
-      if (window.AFAPlayersTab) {
-        try { AFAPlayersTab.mount("players-tab", state); } catch (e) { console.warn("players tab", e); }
-      } else body.innerHTML = '<p class="help">Players aren\'t available right now.</p>';
+      body.innerHTML = '<div id="players-tab" style="height:75vh"><p class="help">Loading player careers…</p></div>';
+      const mountPlayers = () => {
+        if (window.AFAPlayersTab) {
+          try { AFAPlayersTab.mount("players-tab", state); } catch (e) { console.warn("players tab", e); }
+        } else body.innerHTML = '<p class="help">Players aren\'t available right now.</p>';
+      };
+      if (window.AFALazy && AFALazy.careers) AFALazy.careers().then((ok) => { if (ok) mountPlayers(); else body.innerHTML = '<p class="help">Player careers stayed unloaded.</p>'; }).catch(() => mountPlayers());
+      else mountPlayers();
     }
     else if (ui.hubTab === "lineup") body.innerHTML = renderHubLineupHTML(vt);
     else if (ui.hubTab === "trades") body.innerHTML = renderTradesHTML();
@@ -4918,16 +5071,20 @@
       return `<li><b>${esc(from ? displayName(from) : row.from)}</b> · ${esc(row.kind || "offer")} · ${esc(row.reason || "simulated need")}${want ? " · wants " + esc(want) : ""}${send ? " · offers " + esc(send) : ""}</li>`;
     }).join("");
     return `<div class="desk-page">
-      <p class="help">Cap hits, dead money, and trade offers are simulated AFA contracts, not real NFL deals.</p>
+      <p class="help">Cap hits, dead money, and trade offers are simulated AFA contracts, not real NFL deals. The cap grows 5% each season. That growth is simulated.</p>
       <section class="panel"><div class="panel-h"><strong>Salary cap</strong><span class="help">Simulated</span></div>
       <div class="panel-b"><p>${formatMoney(hit)} used of ${formatMoney(cap)}. Room ${formatMoney(Math.max(0, cap - hit))}.</p>
-      <p>Dead money ${formatMoney(dead)}.</p>
+      <p>Dead money ${formatMoney(dead)}. Dead money clears over two seasons.</p>
       <p>${esc(windowState.label)} ${esc(windowState.detail || "")}</p>
       <p>AI trade offers waiting: ${offers.length}. Open Trade to answer them.</p>
       <ul class="desk-offers">${offerRows || "<li>No AI offers waiting.</li>"}</ul>
       <p><button type="button" class="btn" data-home-tab="trades">Open Trade</button></p></div></section>
-      <div class="table-scroll"><table class="player-table"><thead><tr><th>Player</th><th>Pos</th><th>Years</th><th>APY</th><th>Cap hit</th></tr></thead><tbody>
-        ${rows.map((p) => `<tr><td>${esc(p.name)}</td><td>${esc(p.pos)}</td><td>${(p.contract && p.contract.yearsRemaining) || "—"}</td><td>${formatMoney((p.contract && p.contract.apy) || 0)}</td><td>${formatMoney((p.contract && p.contract.capHit) || 0)}</td></tr>`).join("")}
+      <div class="table-scroll"><table class="player-table"><thead><tr><th>Player</th><th>Pos</th><th>Years</th><th>APY</th><th>Cap hit</th><th>Dead if cut</th></tr></thead><tbody>
+        ${rows.map((p) => {
+          const years = (p.contract && p.contract.yearsRemaining) || 0;
+          const deadIfCut = window.AFAFranchise ? AFAFranchise.deadMoney(p.contract) : 0;
+          return `<tr><td>${esc(p.name)}${years <= 1 ? " · Expiring" : ""}</td><td>${esc(p.pos)}</td><td>${years || "—"}</td><td>${formatMoney((p.contract && p.contract.apy) || 0)}</td><td>${formatMoney((p.contract && p.contract.capHit) || 0)}</td><td>${formatMoney(deadIfCut)}</td></tr>`;
+        }).join("")}
       </tbody></table></div>
     </div>`;
   }
@@ -4973,13 +5130,14 @@
         <button type="button" class="btn" data-home-tab="dynasty">Open Dynasty</button>`;
     }
     if (stageId === "resign") {
-      const expiring = rosterOf(team.id).filter((p) => p.contract && (p.contract.yearsRemaining | 0) <= 1).slice(0, 8);
-      return `<p>Players with one year or less left on a simulated deal:</p>
-        <ul>${expiring.map((p) => `<li>${esc(p.name)} · ${esc(p.pos)} · ${formatMoney((p.contract && p.contract.capHit) || 0)}</li>`).join("") || "<li>No expiring deals on this roster.</li>"}</ul>
+      const expiring = rosterOf(team.id).filter((p) => p.contract && (p.contract.yearsRemaining | 0) <= 0);
+      return `<p>Expired simulated deals. Re-sign before these players reach free agency.</p>
+        <ul>${expiring.map((p) => `<li>${esc(p.name)} · ${esc(p.pos)} · ${formatMoney((p.contract && p.contract.capHit) || 0)} <button type="button" class="btn btn-sm" data-resign="${p.id}">Re-sign</button></li>`).join("") || "<li>No expired deals on this roster.</li>"}</ul>
         <button type="button" class="btn" data-home-tab="contracts">Contracts</button>`;
     }
     if (stageId === "fa") {
-      return `<p>Free agency uses real players already in the pool. Simulated AFA bids only.</p>
+      if (state.offseason) state.offseason.faOpen = true;
+      return `<p>Free agency uses real players already in the pool. Simulated AFA bids only. Clubs refill only after this window.</p>
         <button type="button" class="btn" data-home-tab="signings">Free Agency</button>`;
     }
     if (stageId === "scout") {
@@ -6336,14 +6494,18 @@
       };
     });
     const nextStage = $("btn-offseason-next");
-    if (nextStage) nextStage.onclick = () => {
-      if (!state.seasonDone) { toast("Finish the season before advancing the offseason."); return; }
-      if (!state.offseason) state.offseason = { stage: 0 };
-      const stages = window.AFA_OFFSEASON_STAGES || [];
-      state.offseason.stage = Math.min(stages.length - 1, (state.offseason.stage | 0) + 1);
-      save();
-      renderHub();
-    };
+    if (nextStage) nextStage.onclick = () => advanceOffseasonStage();
+    document.querySelectorAll("[data-resign]").forEach((b) => {
+      b.onclick = () => resignPlayer(b.getAttribute("data-resign"));
+    });
+    document.querySelectorAll("[data-page-screen]").forEach((b) => {
+      b.onclick = () => {
+        const screen = b.getAttribute("data-page-screen");
+        if (!ui.tablePage) ui.tablePage = {};
+        ui.tablePage[screen] = (ui.tablePage[screen] | 0) + (Number(b.getAttribute("data-page-dir")) || 0);
+        renderHub();
+      };
+    });
     $("hub-team-select").onchange = () => {
       ui.viewTeamId = $("hub-team-select").value;
       if (ui.hubTab === "trades") ui.tradeLeft = ui.viewTeamId;
@@ -7072,13 +7234,19 @@
       const keep = {};
       trimmed.keep.forEach((p) => { keep[p.id] = true; });
       state.rosters[tm.id] = (state.rosters[tm.id] || []).filter((id) => keep[id]);
-      trimmed.cut.forEach((p) => { if (state.fa.indexOf(p.id) < 0) state.fa.push(p.id); });
+      trimmed.cut.forEach((p) => {
+        if (state.fa.indexOf(p.id) < 0) state.fa.push(p.id);
+        const dead = window.AFAFranchise ? AFAFranchise.deadMoney(p.contract) : 0;
+        if (dead && window.AFASeasonIntegrity) AFASeasonIntegrity.addDeadMoney(state, tm.id, p.id, dead);
+        logTransaction("cut", displayName(tm) + " released " + p.name + " at the simulated cutdown.");
+      });
     });
     // Unfilled college slots stay empty. Clubs under 53 may sign real free agents
     // already in the pool. This does not create prospects.
     try { refillRostersFromFA(); } catch (e) { console.warn("fa refill", e); }
     state.seasonYear = (state.seasonYear || year) + 1;
     state.draftYear = state.seasonYear;
+    state.offseason = { stage: 0, faOpen: false, cutsConfirmed: false, resignDone: false };
     state.seasonDone = false;
     state.week = 1;
     state.seasonStarted = true;
@@ -7187,7 +7355,11 @@
     // Cap overflow projection
     function projectedCap(teamId, addIds, remIds) {
       let hit = teamCapHit(teamId);
-      (remIds || []).forEach((id) => { const p = playerById(id); if (p && p.contract) hit -= Number(p.contract.capHit) || 0; });
+      (remIds || []).forEach((id) => {
+        const p = playerById(id);
+        if (p && p.contract) hit -= Number(p.contract.capHit) || 0;
+        if (p && window.AFASeasonIntegrity) hit += AFASeasonIntegrity.tradeDeadAcceleration(p, window.AFAFranchise && AFAFranchise.deadMoney);
+      });
       (addIds || []).forEach((id) => { const p = playerById(id); if (p && p.contract) hit += Number(p.contract.capHit) || 0; });
       return hit;
     }
@@ -7267,11 +7439,13 @@
       }
     } catch (e) {}
     const dead = window.AFAFranchise ? AFAFranchise.deadMoney(cut && cut.contract) : 0;
-    if (dead) {
+    if (dead && window.AFASeasonIntegrity) AFASeasonIntegrity.addDeadMoney(state, teamId, pid, dead);
+    else if (dead) {
       if (!state.deadCap) state.deadCap = {};
       if (!state.deadCap[teamId]) state.deadCap[teamId] = {};
       state.deadCap[teamId][pid] = dead;
     }
+    logTransaction("cut", ((cut && cut.name) || "Player") + " was released.");
     save();
     toast(((cut && cut.name) || "Player") + " released." + (dead ? " Dead money " + formatMoney(dead) + " stays on the cap." : ""));
     renderHub();
@@ -7521,7 +7695,19 @@
     bindChrome();
     try {
       if (window.AFAPlayersTab && AFAPlayersTab.enableGlobalHooks) {
-        AFAPlayersTab.enableGlobalHooks({ useScoutAttr: false }); // data-profile only; hover scout untouched
+        AFAPlayersTab.enableGlobalHooks({ useScoutAttr: false });
+      } else if (window.AFALazy && AFALazy.careers) {
+        document.addEventListener("click", function lazyProfile(ev) {
+          const hit = ev.target && ev.target.closest && ev.target.closest("[data-profile]");
+          if (!hit || window.AFAPlayersTab) return;
+          ev.preventDefault();
+          AFALazy.careers().then((ok) => {
+            if (ok && window.AFAPlayersTab && AFAPlayersTab.enableGlobalHooks) {
+              AFAPlayersTab.enableGlobalHooks({ useScoutAttr: false });
+              if (AFAPlayersTab.openProfile) AFAPlayersTab.openProfile(hit.getAttribute("data-profile"), state);
+            }
+          }).catch((e) => console.warn("careers hooks", e));
+        }, true);
       }
     } catch (e) { console.warn("careers hooks", e); }
     syncHubDraftTab();

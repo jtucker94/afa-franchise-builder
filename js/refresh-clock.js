@@ -8,7 +8,7 @@
   var DAILY_HOUR = 5;
   var NEWS_START = 8 * 60;
   var NEWS_END = 22 * 60 + 55;
-  var NEWS_INTERVAL_MS = 5 * 60 * 1000;
+  var NEWS_INTERVAL_MS = 30 * 60 * 1000;
 
   function parts(date) {
     var fmt = new Intl.DateTimeFormat("en-US", {
