@@ -1,0 +1,116 @@
+/* Live Game view. Inspired by a broadcast scoreboard, using AFA club colors only. */
+.live-game {
+  --lg-bg: #0b1220;
+  --lg-panel: #121a2c;
+  --lg-line: #243049;
+  --lg-text: #e8eefc;
+  --lg-muted: #9aabc8;
+  background: var(--lg-bg);
+  color: var(--lg-text);
+  border: 1px solid var(--lg-line);
+  border-radius: 16px;
+  padding: 10px;
+  margin: 10px 0 14px;
+}
+.lg-scorebar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 8px;
+  align-items: center;
+  background: linear-gradient(180deg, #172033, #0d1422);
+  border-radius: 14px;
+  padding: 10px;
+}
+.lg-team { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.lg-team.home { justify-content: flex-end; }
+.lg-abbr {
+  display: inline-grid;
+  place-items: center;
+  min-width: 42px;
+  min-height: 28px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--club, #243049);
+  font-weight: 800;
+  letter-spacing: .04em;
+}
+.lg-team b { font-size: 28px; line-height: 1; }
+.lg-team small, .lg-mid small, .lg-clock, .lg-stat { color: var(--lg-muted); }
+.lg-mid { text-align: center; font-weight: 800; }
+.lg-mid div:last-of-type { font-size: 12px; color: #ffe14a; }
+.lg-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 8px 2px 4px;
+  -webkit-overflow-scrolling: touch;
+}
+.lg-other {
+  flex: 0 0 auto;
+  background: var(--lg-panel);
+  border: 1px solid var(--lg-line);
+  border-radius: 999px;
+  padding: 6px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.lg-other.on { border-color: #ffe14a; }
+.lg-field, .lg-wp-chart { width: 100%; height: auto; display: block; margin-top: 8px; }
+.lg-drive-sum { margin: 6px 2px 8px; font-size: 13px; }
+.lg-wp {
+  background: var(--lg-panel);
+  border: 1px solid var(--lg-line);
+  border-radius: 12px;
+  padding: 8px;
+}
+.lg-wp-head, .lg-wp-now, .lg-card-top, .lg-card-main {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+}
+.lg-tabs { display: flex; gap: 8px; margin: 10px 0 8px; }
+.lg-tab {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--lg-muted);
+  font: inherit;
+  font-weight: 800;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-bottom: 2px solid transparent;
+}
+.lg-tab.on { color: #5ce1e6; border-bottom-color: #5ce1e6; }
+.lg-feed { display: flex; flex-direction: column; gap: 8px; max-height: 420px; overflow: auto; }
+.lg-card {
+  background: var(--lg-panel);
+  border: 1px solid var(--lg-line);
+  border-radius: 12px;
+  padding: 10px;
+}
+.lg-rz, .lg-badge {
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-size: 11px;
+  font-weight: 800;
+}
+.lg-rz { background: #7a1f1f; color: #ffd0d0; }
+.lg-badge { background: #1d4d3a; color: #b8ffd8; }
+.lg-td { background: #1d4d3a; }
+.lg-fg { background: #1d3d4d; color: #b8ecff; }
+.lg-int, .lg-to { background: #4d1d1d; color: #ffd0d0; }
+.lg-break {
+  text-align: center;
+  color: var(--lg-muted);
+  font-size: 12px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  padding: 4px 0;
+}
+.lg-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.lg-controls .btn { min-height: 44px; }
+@media (min-width: 800px) {
+  .lg-controls { grid-template-columns: repeat(4, 1fr); }
+  .lg-feed { max-height: 520px; }
+}

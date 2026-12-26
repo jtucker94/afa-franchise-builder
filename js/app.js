@@ -77,12 +77,15 @@
     stFormation: "fg",
     replayView: "aerial",
     tableSort: {},
-    slateWeek: null
+    slateWeek: null,
+    liveCursor: null,
+    livePaused: true,
+    liveTab: "live"
   };
 
   function freshState() {
     return {
-      version: "0.1.58",
+      version: "0.1.59",
       phase: "menu",
       mode: null,
       userTeamId: null,
@@ -275,7 +278,7 @@
     });
     return AFADraft.clashesWithAny(p, owned);
   }
-  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.58";
+  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.59";
   let saveTimer = null;
   let saveQueued = false;
   function save(opts) {
@@ -4334,7 +4337,7 @@
       console.warn("AFAGameDay failed, legacy fallback", e);
       return legacySimGame(g);
     }
-    applyGameResult(g, result, { injuries: opts.injuries, playoff: isPlayoff, timeline: wantTimeline });
+    applyGameResult(g, result, { injuries: opts.injuries, playoff: isPlayoff, timeline: wantTimeline, keepPbp: !!opts.keepPbp });
   }
 
   function applyGameResult(g, result, opts) {
@@ -4357,7 +4360,7 @@
     try { g.playLog = buildPlayLog(result, g); } catch (e) { g.playLog = null; }
     // Full play lists run ~2 MB a game. Keep one in memory (your latest game) so a
     // phone does not hold hundreds of MB after a few simulated weeks.
-    if (isUserGame || wantTimeline) {
+    if (isUserGame || wantTimeline || opts.keepPbp) {
       if (state.lastWatchedGame && state.lastWatchedGame !== g) { state.lastWatchedGame.pbp = null; }
       state.lastWatchedGame = g;
     } else {
@@ -4816,6 +4819,7 @@
       b.classList.toggle("on", b.getAttribute("data-tab") === ui.hubTab);
     });
     if (window.AFAHubMenu) { try { AFAHubMenu.sync(ui.hubTab); } catch (e) {} }
+    if (ui.hubTab !== "gameday") stopLivePlayback();
 
     const body = $("hub-body");
     if (body) body.scrollTop = 0;
@@ -6028,11 +6032,11 @@
       return !!(tl && ((Array.isArray(tl) && tl.length) || (tl.events && tl.events.length)));
     }
     if (!g.played && coachSideForGame(g) && view !== "off") startLiveWatch(g);
-    else if (!g.played) simGame(g, { timeline: view !== "off" });
-    else if (!timelineReady(g.timeline) && view !== "off") {
+    else if (!g.played) simGame(g, { timeline: view !== "off", keepPbp: true });
+    else if ((!g.pbp || !g.pbp.length) || (!timelineReady(g.timeline) && view !== "off")) {
       const shadow = { home: g.home, away: g.away, played: false, playoff: !!g.playoff };
-      simGame(shadow, { timeline: true, injuries: false });
-      g.timeline = shadow.timeline;
+      simGame(shadow, { timeline: true, injuries: false, keepPbp: true });
+      g.timeline = g.timeline || shadow.timeline;
       g.pbp = g.pbp || shadow.pbp;
       g.box = g.box || shadow.box;
       if (shadow.hs != null && g.hs == null) { g.hs = shadow.hs; g.as = shadow.as; }
@@ -6232,6 +6236,121 @@
     return "Stored calls: 4th " + (c.fourthDefault || "staff") + ", try " + (c.patDefault || "kick") + ", timeouts " + tos + ". Simulated.";
   }
 
+  let livePlayTimer = null;
+  function stopLivePlayback() {
+    if (livePlayTimer) { clearInterval(livePlayTimer); livePlayTimer = null; }
+  }
+  function livePlaysFor(g) {
+    if (liveWatch && liveWatch.game === g) return liveWatch.live.plays || [];
+    return (g && g.pbp) || [];
+  }
+  function liveCursorFor(g, plays) {
+    if (ui.liveCursor == null) return plays.length;
+    return Math.max(0, Math.min(plays.length, ui.liveCursor));
+  }
+  function liveGameHTML(g) {
+    if (!g || !window.AFALiveGame) return "";
+    const plays = livePlaysFor(g);
+    const cursor = liveCursorFor(g, plays);
+    const shown = AFALiveGame.visiblePlays(plays, cursor);
+    const liveSit = liveWatch && liveWatch.game === g && cursor >= plays.length ? liveWatch.live.situation : null;
+    const week = (state.schedule || [])[Math.max(0, (state.week || 1) - 1)] || [];
+    return AFALiveGame.render({
+      game: g,
+      home: teamById(g.home),
+      away: teamById(g.away),
+      plays: shown,
+      liveSit: liveSit,
+      records: records(),
+      weekGames: week,
+      teamById: teamById,
+      tab: ui.liveTab || "live",
+      paused: ui.livePaused !== false,
+      pregameWP: 0.5,
+      final: !!(g.played && cursor >= plays.length && !(liveWatch && liveWatch.game === g && !liveWatch.live.done)),
+      boxHtml: boxScoreTable(g)
+    });
+  }
+  function ensureGamePbp(g) {
+    if (!g) return g;
+    if (g.pbp && g.pbp.length) return g;
+    if (g.played) {
+      const shadow = { home: g.home, away: g.away, played: false, playoff: !!g.playoff };
+      simGame(shadow, { timeline: false, injuries: false, keepPbp: true });
+      g.pbp = shadow.pbp;
+      g.box = g.box || shadow.box;
+      g.statRows = g.statRows && g.statRows.length ? g.statRows : shadow.statRows;
+    }
+    return g;
+  }
+  function openLiveGame(g, opts) {
+    opts = opts || {};
+    if (!g) return;
+    ensureGamePbp(g);
+    state.lastWatchedGame = g;
+    const plays = livePlaysFor(g);
+    ui.liveCursor = opts.fromStart ? Math.min(1, plays.length) : plays.length;
+    ui.livePaused = true;
+    ui.liveTab = "live";
+    stopLivePlayback();
+  }
+  function advanceLiveCursor(mode) {
+    const g = state.lastWatchedGame;
+    if (!g) return;
+    const watching = liveWatch && liveWatch.game === g && !liveWatch.live.done;
+    if (watching) {
+      if (liveWatch.live.pending) liveWatch.live.decide(null);
+      else liveWatch.live.advance();
+      if (mode === "drive") {
+        const startId = (liveWatch.live.plays.slice(-1)[0] || {}).driveId;
+        let guard = 0;
+        while (liveWatch && !liveWatch.live.done && !liveWatch.live.pending && guard++ < 24) {
+          const last = liveWatch.live.plays.slice(-1)[0];
+          if (last && last.driveId !== startId && guard > 1) break;
+          liveWatch.live.advance();
+        }
+      }
+      if (mode === "end") finishLiveWithStaff();
+      else if (liveWatch && liveWatch.live.done) finishLiveWatch();
+      else if (liveWatch) syncLiveGameView(liveWatch.game, liveWatch.live);
+      ui.liveCursor = livePlaysFor(state.lastWatchedGame).length;
+      return;
+    }
+    ensureGamePbp(g);
+    const plays = g.pbp || [];
+    let cursor = liveCursorFor(g, plays);
+    if (mode === "end") cursor = plays.length;
+    else if (mode === "drive") {
+      const start = plays[Math.max(0, cursor - 1)];
+      const startId = start ? start.driveId : null;
+      while (cursor < plays.length) {
+        cursor += 1;
+        const p = plays[cursor - 1];
+        if (p && startId != null && p.driveId !== startId) break;
+      }
+    } else cursor = Math.min(plays.length, cursor + 1);
+    ui.liveCursor = cursor;
+  }
+  function toggleLivePlayback() {
+    ui.livePaused = ui.livePaused === false;
+    stopLivePlayback();
+    if (ui.livePaused) return;
+    livePlayTimer = setInterval(() => {
+      const g = state.lastWatchedGame;
+      if (!g) { stopLivePlayback(); return; }
+      const plays = livePlaysFor(g);
+      const doneLive = !(liveWatch && liveWatch.game === g && !liveWatch.live.done);
+      if (doneLive && liveCursorFor(g, plays) >= plays.length) {
+        ui.livePaused = true;
+        stopLivePlayback();
+        renderHub();
+        return;
+      }
+      advanceLiveCursor("step");
+      renderHub();
+    }, 850);
+  }
+
   function renderGameDayHTML(team) {
     if (!window.AFAGameDay) return `<p class="help">Game day isn't available right now.</p>`;
     const settings = AFAGameDay.getSettings ? AFAGameDay.getSettings() : { replayView: ui.replayView || "aerial" };
@@ -6254,16 +6373,15 @@
       <p class="help">Watch play-by-play on the pixel field, or quick-sim the result. Coaching calls apply to your next unplayed game. Simulated AFA broadcast, not a real game.</p>
       <div id="gamedayMount" hidden></div>`;
     if (g) {
+      ensureGamePbp(g);
+      body += liveGameHTML(g);
       body += `<div class="panel gd-watch" style="margin-top:12px"><div class="panel-h"><strong>${displayName(teamById(g.home))} ${g.hs}–${g.as} ${displayName(teamById(g.away))}</strong><span class="help">Simulated</span></div>
         <div class="panel-b">
           ${scorebugHTML(g)}
-          ${g.timeline && (g.timeline.events || g.timeline).length && ui.replayView !== "off" ? `<div class="gd-field-wrap"><canvas id="gameday-replay" width="960" height="420"></canvas></div>` : `<p class="help">Quick sim stores the box score. Watch play-by-play to draw the field.</p>`}
-          ${driveSummaryHTML(g)}
-          ${boxScoreTable(g)}
-          ${playLogHtml(g)}
+          ${g.timeline && (g.timeline.events || g.timeline).length && ui.replayView !== "off" ? `<div class="gd-field-wrap"><canvas id="gameday-replay" width="960" height="420"></canvas></div>` : `<p class="help">The live game view above uses this simulated play-by-play. The pixel field is optional.</p>`}
         </div></div>`;
     } else {
-      body += `<p class="help">Watch play-by-play or quick-sim your upcoming matchup.</p>`;
+      body += `<p class="help">Watch play-by-play or quick-sim your upcoming matchup. The live game view uses simulated AFA plays and roster names.</p>`;
     }
     // philosophy / chemistry editors (lightweight)
     const phil = teamPhilosophy(team.id) || { offense: {}, defense: {} };
@@ -7055,21 +7173,35 @@
       });
     }
     const wn = $("btn-watch-next");
-    if (wn) wn.onclick = () => { watchLiveGame(); ui.hubTab = "gameday"; renderHub(); };
+    if (wn) wn.onclick = () => { const g = watchLiveGame(); openLiveGame(g, { fromStart: !(liveWatch && g && liveWatch.game === g) }); ui.hubTab = "gameday"; renderHub(); };
     const wpbp = $("btn-watch-pbp");
-    if (wpbp) wpbp.onclick = () => { watchLiveGame("aerial"); ui.hubTab = "gameday"; renderHub(); };
+    if (wpbp) wpbp.onclick = () => { const g = watchLiveGame("aerial"); openLiveGame(g, { fromStart: !(liveWatch && liveWatch.game === g) }); ui.hubTab = "gameday"; renderHub(); };
     const qsim = $("btn-quick-sim");
     if (qsim) qsim.onclick = () => {
       const next = nextGameFor(state.userTeamId || viewTeamId());
       if (!next || !next.game) { toast("No upcoming game on the slate."); return; }
       if (liveWatch && liveWatch.game === next.game) finishLiveWithStaff();
-      else if (!next.game.played) simGame(next.game, { timeline: false });
-      state.lastWatchedGame = next.game;
+      else if (!next.game.played) simGame(next.game, { timeline: false, keepPbp: true });
+      openLiveGame(next.game, { fromStart: true });
       ui.replayView = "off";
       save();
       ui.hubTab = "gameday";
       renderHub();
     };
+    document.querySelectorAll("[data-lg]").forEach((b) => {
+      b.onclick = () => {
+        const act = b.getAttribute("data-lg");
+        if (act === "play") toggleLivePlayback();
+        else if (act === "step") { ui.livePaused = true; stopLivePlayback(); advanceLiveCursor("step"); }
+        else if (act === "drive") { ui.livePaused = true; stopLivePlayback(); advanceLiveCursor("drive"); }
+        else if (act === "end") { ui.livePaused = true; stopLivePlayback(); advanceLiveCursor("end"); }
+        save();
+        renderHub();
+      };
+    });
+    document.querySelectorAll("[data-lg-tab]").forEach((b) => {
+      b.onclick = () => { ui.liveTab = b.getAttribute("data-lg-tab") || "live"; renderHub(); };
+    });
     document.querySelectorAll("[data-live-fourth]").forEach((b) => {
       b.onclick = () => decideLive(b.getAttribute("data-live-fourth"));
     });
@@ -7122,13 +7254,14 @@
         const week = state.schedule[Math.min(state.week, SEASON_WEEKS) - 1] || [];
         const g = week.find((x) => x.home === home && x.away === away);
         if (!g) return;
-        if (!g.played) simGame(g, { timeline: ui.replayView !== "off" });
+        if (!g.played) simGame(g, { timeline: ui.replayView !== "off", keepPbp: true });
         else if (!g.timeline) {
           const shadow = { home, away, played: false };
-          simGame(shadow, { timeline: true, injuries: false });
+          simGame(shadow, { timeline: true, injuries: false, keepPbp: true });
           g.timeline = shadow.timeline;
+          g.pbp = g.pbp || shadow.pbp;
         }
-        state.lastWatchedGame = g;
+        openLiveGame(g, { fromStart: true });
         ui.hubTab = "gameday";
         renderHub();
       };
