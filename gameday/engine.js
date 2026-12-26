@@ -601,13 +601,21 @@
     }, { tempo, clockBurn: null });
   }
 
+  function isFullback(p) {
+    return !!(p && p.pos === "RB" && Number(p.weight) >= 230);
+  }
   function pickBallCarrier(off, rng) {
     const qb = off.dc.qb;
     const rbs = off.dc.rb || [];
     const scramble = qb && rng() < (0.045 + Math.max(0, ovrOf(qb) - 78) * 0.002);
     if (scramble) return qb;
-    if (rbs[1] && rng() < 0.32) return rbs[1];
-    return rbs[0] || qb || null;
+    const backs = rbs.filter((p) => !isFullback(p) || (p.depthRank != null && p.depthRank <= 1 && rbs[0] === p));
+    const pool = backs.length ? backs : rbs;
+    if (pool[1] && rng() < 0.32) return pool[1];
+    if (pool[0]) return pool[0];
+    const fb = rbs.find(isFullback);
+    if (fb && rng() < 0.12) return fb;
+    return qb || null;
   }
   function pickTarget(off, rng, depth) {
     const wrs = off.dc.wr || [];
@@ -733,7 +741,9 @@
 
     // scoring
     if (play.touchdown) {
-      if (side === "home") state.homeScore += 6; else state.awayScore += 6;
+      if (!play._tdOnBoard) {
+        if (side === "home") state.homeScore += 6; else state.awayScore += 6;
+      }
       // PAT or coached 2-point try
       const coach = state.coachOpts || {};
       const two = (coach.patOverrides && coach.patOverrides[play.playIndex] === "two")
@@ -1052,19 +1062,27 @@
       plays: [],
       situation: null
     };
+    function take(value) {
+      if (value && value.type === "decision") {
+        live.pending = value;
+        live.situation = value.situation;
+        return value;
+      }
+      if (value && value.type === "play") {
+        live.plays.push(value.play);
+        live.situation = value.situation;
+      }
+      return null;
+    }
+    take(cursor.value);
+    let cursorFresh = false;
     function absorb() {
       while (!cursor.done) {
-        const value = cursor.value;
-        if (value && value.type === "decision") {
-          live.pending = value;
-          live.situation = value.situation;
-          return value;
-        }
-        if (value && value.type === "play") {
-          live.plays.push(value.play);
-          live.situation = value.situation;
-        }
-        cursor = it.next();
+        if (!cursorFresh) cursor = it.next();
+        cursorFresh = false;
+        if (cursor.done) break;
+        const decided = take(cursor.value);
+        if (decided) { cursorFresh = true; return decided; }
       }
       live.done = true;
       live.pending = null;
@@ -1081,6 +1099,7 @@
       if (!live.pending) return live.advance();
       live.pending = null;
       cursor = it.next(choice || null);
+      cursorFresh = true;
       return absorb();
     };
     live.callTimeout = function () { opts.pendingTimeout = true; };
@@ -1216,6 +1235,9 @@
       let play = resolvePlay(state, teams, state.possession, opts);
       if (opts.liveCoaching && play.touchdown && opts.coachSide === play.side
           && !(opts.patOverrides && opts.patOverrides[play.playIndex])) {
+        // Put the touchdown on the board before the try. The PAT itself still resolves in applyPlay.
+        if (play.side === "home") state.homeScore += 6; else state.awayScore += 6;
+        play._tdOnBoard = true;
         const choice = yield {
           type: "decision", kind: "pat", playIndex: play.playIndex,
           situation: snapshotState(state), label: situationLabel(state), play: play

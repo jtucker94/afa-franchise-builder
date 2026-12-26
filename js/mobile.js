@@ -301,6 +301,10 @@
   });
 
   function ensureRotateHint() {
+    // Portrait is the primary layout. Do not cover the phone UI with a rotate dialog.
+    const stale = document.getElementById("rotate-hint");
+    if (stale) stale.hidden = true;
+    return;
     if (/\bsyscheck=1\b/.test(location.search)) return;
     const portrait = window.matchMedia("(orientation: portrait) and (max-width: 540px)").matches;
     let el = $("rotate-hint");
