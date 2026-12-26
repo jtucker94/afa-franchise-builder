@@ -75,7 +75,7 @@ check(appSrc.includes("/^0\\.1(\\.\\d+)?$/"), "load no longer accepts older 0.1.
 check(appSrc.includes("AFADraft.commitPick"), "app makePick does not call commitPick");
 check(appSrc.includes("AFADraft.recommend("), "app recommend does not call the engine");
 check(!appSrc.includes("playerId = k[0].id"), "keeper click still silently replaces the chosen player");
-check(fs.readFileSync(root + "sw.js", "utf8").includes('const SW_VERSION = "v065"') && fs.readFileSync(root + "sw.js", "utf8").includes("cache first, no background revalidation"), "service worker cache not v065");
+check(fs.readFileSync(root + "sw.js", "utf8").includes('const SW_VERSION = "v066"') && fs.readFileSync(root + "sw.js", "utf8").includes("cache first, no background revalidation"), "service worker cache not v066");
 
 // Identity: same-name different humans stay apart. Verified listing dupes collapse.
 const byId = Object.create(null);

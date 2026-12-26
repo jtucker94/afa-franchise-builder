@@ -26,6 +26,9 @@ check(app.includes("standingsIndex:"), "pick value does not pass standings slot"
 check(app.includes("No 2029 class loaded"), "2029 picks are not labeled");
 check(app.includes("Trade value"), "trade value is still only labeled TV");
 check(!app.includes("net < greed + 40"), "cornerstone still has the second acceptance penalty");
+check(app.includes("function counterOffer"), "trade counteroffer is missing");
+check(app.includes("function finishUdfaWindow") && app.includes("Undrafted signing window"), "UDFA signing window is missing");
+check(app.includes("scoutSpend"), "scout points do not narrow the fog range");
 
 const worst = M.pickMarketValue({ round: 1, year: 2027, originalTeamId: "a" }, { currentYear: 2027, standingsIndex: 0 });
 const mid = M.pickMarketValue({ round: 1, year: 2027, originalTeamId: "b" }, { currentYear: 2027, standingsIndex: 15 });

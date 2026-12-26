@@ -4640,7 +4640,7 @@
     else if (ui.hubTab === "dynasty") body.innerHTML = renderDynastyHTML(vt);
     else if (ui.hubTab === "gameday") body.innerHTML = renderGameDayHTML(vt);
     else if (ui.hubTab === "sim") body.innerHTML = renderSimHTML();
-    else if (ui.hubTab === "college") body.innerHTML = renderCollegeDraftHTML();
+    else if (ui.hubTab === "college") body.innerHTML = state.udfa ? renderUdfaHTML() : renderCollegeDraftHTML();
     else if (ui.hubTab === "club") body.innerHTML = renderClubPageHTML(vt);
     else if (ui.hubTab === "injuries") body.innerHTML = renderInjuryReportHTML(vt);
     else if (ui.hubTab === "leaders") body.innerHTML = renderLeadersHTML();
@@ -6261,6 +6261,31 @@
     return { leftEval, rightEval, accepted, primary, cpuEvals };
   }
 
+  function counterOffer() {
+    const left = ui.tradeLeft;
+    const right = ui.tradeRight;
+    const user = state.mode === "single" ? state.userTeamId : left;
+    const cpu = user === left ? right : left;
+    const cpuEval = evaluateTradeForClub(cpu, user === left ? ui.offer : ui.ask, user === left ? ui.ask : ui.offer, user === left ? ui.offerPicks : ui.askPicks, user === left ? ui.askPicks : ui.offerPicks);
+    if (cpuEval.status === "accept") return { status: "accept", text: "They already accept this package." };
+    const userPlayers = rosterOf(user).filter((p) => (user === left ? ui.offer : ui.ask).indexOf(p.id) < 0).sort((a, b) => playerTradeValue(a) - playerTradeValue(b));
+    const userPicks = (state.ownedPicks || []).filter((pk) => pk.ownerTeamId === user && pk.year !== 2029 && (user === left ? ui.offerPicks : ui.askPicks).indexOf(pk.id) < 0).sort((a, b) => pickTradeValue(a) - pickTradeValue(b));
+    const candidates = userPicks.map((pk) => ({ kind: "pick", id: pk.id, label: pickLabel(pk) })).concat(userPlayers.map((p) => ({ kind: "player", id: p.id, label: p.name })));
+    for (let i = 0; i < candidates.length; i++) {
+      const add = candidates[i];
+      const offer = (ui.offer || []).slice();
+      const ask = (ui.ask || []).slice();
+      const offerPicks = (ui.offerPicks || []).slice();
+      const askPicks = (ui.askPicks || []).slice();
+      if (user === left) {
+        if (add.kind === "player") offer.push(add.id); else offerPicks.push(add.id);
+      } else if (add.kind === "player") ask.push(add.id); else askPicks.push(add.id);
+      const next = evaluateTradeForClub(cpu, user === left ? offer : ask, user === left ? ask : offer, user === left ? offerPicks : askPicks, user === left ? askPicks : offerPicks);
+      if (next.status === "accept") return { status: "counter", add: add, text: displayName(teamById(cpu)) + " would accept if you add " + add.label + "." };
+    }
+    return { status: "untouchable", text: displayName(teamById(cpu)) + " will not take this package. The players they are sending stay untouchable for this offer." };
+  }
+
   function playerValue(p, receiverId) {
     // kept for any legacy call sites
     return playerTradeValue(p) + Math.max(0, positionalNeedBonus(receiverId, p, []));
@@ -6412,6 +6437,8 @@
             <span class="ta-status">${replyOf.decision}</span>
           </div>
           <p class="ta-detail">${replyOf.reason}. ${primary.detail || ""}</p>
+          <p class="help">They gain ${primary.gain}. They give up ${primary.loss}. Net ${primary.net}. They want at least ${primary.greed} extra before saying yes. Trade value is a simulated score, not a real contract number.</p>
+          ${!analysis.accepted && ready ? `<button type="button" class="btn" id="btn-counter-trade">Ask for a counteroffer</button><p class="help" id="counter-trade-note"></p>` : ""}
         </div>
       </div>`;
   }
@@ -6826,6 +6853,13 @@
     document.querySelectorAll("[data-unask]").forEach((b) => {
       b.onclick = (e) => { e.stopPropagation(); ui.ask = ui.ask.filter((id) => id !== b.getAttribute("data-unask")); renderHub(); };
     });
+    const counterBtn = $("btn-counter-trade");
+    if (counterBtn) counterBtn.onclick = () => {
+      const result = counterOffer();
+      const note = $("counter-trade-note");
+      if (note) note.textContent = result.text;
+      toast(result.text);
+    };
     const ex = $("btn-propose-trade");
     if (ex) ex.onclick = executeTrade;
     document.querySelectorAll("[data-inbox]").forEach((btn) => {
@@ -7216,7 +7250,7 @@
       if (untilUser && state.mode !== "single" && guard > 1) break;
       if (!collegeAiPick()) break;
     }
-    if (cd.idx >= cd.order.length || !cd.board.length) { finishCollegeDraft(); return; }
+    if (cd.idx >= cd.order.length || !cd.board.length) { beginUdfaOrFinish(); return; }
     save();
     renderHub();
   }
@@ -7227,7 +7261,7 @@
     if (!collegeUserControls(slot.ownerTeamId)) { toast("CPU is on the clock. Simulate to your pick."); return; }
     if (!collegeMakePick(pid)) { toast("Can't draft that prospect."); return; }
     toast(displayName(teamById(slot.ownerTeamId)) + " select " + playerById(pid).name);
-    if (cd.idx >= cd.order.length || !cd.board.length) { finishCollegeDraft(); return; }
+    if (cd.idx >= cd.order.length || !cd.board.length) { beginUdfaOrFinish(); return; }
     if (state.mode === "single") { collegeSim(true); return; }
     save();
     renderHub();
@@ -7260,6 +7294,73 @@
       leaders: leaders.slice(0, 12),
       playoffs: state.playoffs ? { year: state.playoffs.year, champion: champ } : null
     });
+  }
+
+  function beginUdfaOrFinish() {
+    const cd = state.collegeDraft;
+    const year = cd ? cd.year : collegeYear();
+    const policy = window.AFADraft ? AFADraft.classPolicy(year, collegePool()) : "real";
+    if (cd && policy === "real" && (cd.board || []).length) {
+      state.udfa = { year: year, board: cd.board.slice(), userOpen: true };
+      state.collegeDraft = null;
+      if (!state.scoutPoints) state.scoutPoints = 8;
+      save();
+      ui.hubTab = "college";
+      renderHub();
+      toast("Undrafted real prospects are open. Sign before CPU clubs do.");
+      return;
+    }
+    finishCollegeDraft(false);
+  }
+
+  function renderUdfaHTML() {
+    const windowState = state.udfa;
+    const rows = (windowState.board || []).map(playerById).filter(Boolean);
+    const team = teamById(state.userTeamId) || TEAMS[0];
+    return `<div class="desk-page">
+      <p class="help">Undrafted signing window. These are real prospects who were not drafted. Simulated CPU clubs sign only after you finish.</p>
+      <p>${rows.length} undrafted. Cap room ${formatMoney(Math.max(0, (state.salaryCap || AFA_CAP) - teamCapHit(team.id)))}.</p>
+      ${rows.map((p) => `<div class="btn-row"><span>${esc(p.name)} · ${esc(p.pos)} · projected ${p.ovr}</span><button type="button" class="btn btn-sm btn-primary" data-udfa="${p.id}">Sign</button></div>`).join("") || "<p>No undrafted prospects left.</p>"}
+      <button type="button" class="btn btn-primary" id="btn-udfa-done">Finish undrafted signing</button>
+    </div>`;
+  }
+
+  function signUdfa(pid) {
+    if (!state.udfa || !state.userTeamId) return;
+    const p = playerById(pid);
+    if (!p || state.udfa.board.indexOf(pid) < 0) return;
+    if ((state.rosters[state.userTeamId] || []).length >= 53) { toast("Roster is full."); return; }
+    const hit = 900000;
+    if (teamCapHit(state.userTeamId) + hit > (state.salaryCap || AFA_CAP)) { toast("Signing blocked by the simulated cap."); return; }
+    state.rosters[state.userTeamId].push(pid);
+    state.udfa.board = state.udfa.board.filter((id) => id !== pid);
+    p.contract = { apy: hit, capHit: hit, yearsRemaining: 3, kind: "udfa" };
+    logTransaction("udfa", displayName(teamById(state.userTeamId)) + " signed undrafted " + p.name + ".");
+    save();
+    renderHub();
+  }
+
+  function finishUdfaWindow() {
+    if (!state.udfa) return;
+    const year = state.udfa.year;
+    TEAMS.forEach((tm) => {
+      if (tm.id === state.userTeamId) return;
+      let guard = 0;
+      while ((state.rosters[tm.id] || []).length < 53 && state.udfa.board.length && guard++ < 8) {
+        const pid = state.udfa.board[0];
+        const p = playerById(pid);
+        state.udfa.board.shift();
+        if (!p) continue;
+        if (teamCapHit(tm.id) + 900000 > (state.salaryCap || AFA_CAP)) { state.udfa.board.push(pid); break; }
+        state.rosters[tm.id].push(pid);
+        p.contract = { apy: 900000, capHit: 900000, yearsRemaining: 3, kind: "udfa" };
+        logTransaction("udfa", displayName(tm) + " signed undrafted " + p.name + ".");
+      }
+    });
+    (state.udfa.board || []).forEach((id) => { if (state.fa.indexOf(id) < 0) state.fa.push(id); });
+    state.udfa = null;
+    state.collegeDraft = { year: year, board: [], picks: [], order: [], idx: 0 };
+    finishCollegeDraft(false);
   }
 
   function finishCollegeDraft(skipped) {
@@ -7360,9 +7461,9 @@
         <div class="panel"><div class="panel-h"><strong>Prospect board</strong><span class="help">${cd.board.length} available · click to draft</span></div>
           <div class="panel-b">
             <div class="chips">${["ALL"].concat(POSITIONS).map((p) => `<button class="chip ${pos === p ? "on" : ""}" data-cpos="${p}">${p}</button>`).join("")}</div>
-            <p class="help">Scouting fog is simulated. The board shows a projected range until the player is drafted. True projected overall is revealed after the pick.</p>
+            <p class="help">Scouting fog is simulated. Scout points left: ${state.scoutPoints == null ? 8 : state.scoutPoints}. Each point narrows one prospect's range. True projected overall is revealed after the pick.</p>
             <p class="help rookie-proj-note">Proj OVR is a <b>projected rookie rating</b> on a Madden-style curve from each prospect's big-board rank (top-5 pick ≈ 75–78, end of round 1 ≈ 70, day 3 ≈ 55–64). It is not an EA Madden number; EA has not rated these players yet.</p>
-            ${playerTable("college-board", pool.map((p) => Object.assign({}, p, { projRd: p.boardRank ? (p.boardRank <= 224 ? Math.ceil(p.boardRank / 32) : 8) : 9 })), [["ovr", "Proj OVR"], ["projRd", "Proj Rd"], ["name", "Prospect"], ["pos", "Pos"], ["college", "College"], ["age", "Age"]], (p) => `<tr data-cpick="${p.id}" data-scout="${p.id}" data-player-id="${p.id}" class="${mine ? "" : "dim"}"><td class="${ovrClass(p.ovr)}">${Math.max(40, (p.ovr || 60) - 4)}–${Math.min(99, (p.ovr || 60) + 4)}</td><td>${p.projRd <= 7 ? "R" + p.projRd : "UDFA"}</td><td class="name-col">${p.name}${p.fictional ? " <span class='help'>(Fictional)</span>" : ""} <button type="button" class="btn btn-sm" data-profile="${p.id}" title="Full profile" onclick="event.stopPropagation()">▣</button></td><td><span class="pos-pill pos-${p.pos}">${p.pos}</span></td><td>${p.fictional ? "Fictional" : (p.college || "—")}</td><td>${p.age == null ? "—" : p.age}</td></tr>`)}
+            ${playerTable("college-board", pool.map((p) => Object.assign({}, p, { projRd: p.boardRank ? (p.boardRank <= 224 ? Math.ceil(p.boardRank / 32) : 8) : 9 })), [["ovr", "Proj OVR"], ["projRd", "Proj Rd"], ["name", "Prospect"], ["pos", "Pos"], ["college", "College"], ["age", "Age"]], (p) => { const spent = (state.scoutSpend && state.scoutSpend[p.id]) || 0; const fog = Math.max(1, 4 - spent); return `<tr data-cpick="${p.id}" data-scout="${p.id}" data-player-id="${p.id}" class="${mine ? "" : "dim"}"><td class="${ovrClass(p.ovr)}">${Math.max(40, (p.ovr || 60) - fog)}–${Math.min(99, (p.ovr || 60) + fog)} <button type="button" class="btn btn-sm" data-scout-point="${p.id}">Scout</button></td><td>${p.projRd <= 7 ? "R" + p.projRd : "UDFA"}</td><td class="name-col">${p.name}${p.fictional ? " <span class='help'>(Fictional)</span>" : ""}</td><td><span class="pos-pill pos-${p.pos}">${p.pos}</span></td><td>${p.fictional ? "Fictional" : (p.college || "—")}</td><td>${p.age == null ? "—" : p.age}</td></tr>`; })}
           </div></div>
         <div class="panel"><div class="panel-h"><strong>Pick feed</strong></div><div class="panel-b">${feed}</div></div>
       </div>
@@ -7375,6 +7476,21 @@
     const sm = $("btn-college-sim"); if (sm) sm.onclick = () => collegeSim(false);
     document.querySelectorAll("[data-cpos]").forEach((b) => { b.onclick = () => { state.collegeDraft.pos = b.getAttribute("data-cpos"); renderHub(); }; });
     document.querySelectorAll("[data-cpick]").forEach((r) => { r.onclick = () => collegeUserPick(r.getAttribute("data-cpick")); });
+    document.querySelectorAll("[data-scout-point]").forEach((b) => {
+      b.onclick = (ev) => {
+        ev.stopPropagation();
+        if (state.scoutPoints == null) state.scoutPoints = 8;
+        if (state.scoutPoints < 1) { toast("No scout points left."); return; }
+        const id = b.getAttribute("data-scout-point");
+        if (!state.scoutSpend) state.scoutSpend = {};
+        state.scoutSpend[id] = (state.scoutSpend[id] || 0) + 1;
+        state.scoutPoints -= 1;
+        save();
+        renderHub();
+      };
+    });
+    document.querySelectorAll("[data-udfa]").forEach((b) => { b.onclick = () => signUdfa(b.getAttribute("data-udfa")); });
+    const udfaDone = $("btn-udfa-done"); if (udfaDone) udfaDone.onclick = () => finishUdfaWindow();
   }
 
   function toggleId(arr, id) {
