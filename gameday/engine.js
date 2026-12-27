@@ -1605,7 +1605,7 @@
     schemeFitBonus, rosterSchemeFit,
     simulateGame, createLiveGame, simulateWeek, buildTimeline, settleTiedScore,
     makeDemoRoster, depthChart, unitOvr, ovrOf, rpsDelta,
-    clockFmt
+    clockFmt, winProb
   };
 
   root.AFAGameDay = api;
