@@ -53,3 +53,5 @@ jobs:
         run: node tests/phase5-remainder.test.mjs
       - name: Live game view
         run: node tests/live-game.test.mjs
+      - name: Save store
+        run: node tests/save-store.test.mjs
