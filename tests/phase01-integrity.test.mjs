@@ -15,8 +15,12 @@ const hubMenuCss = fs.readFileSync(root + "css/hub-menu.css", "utf8");
 
 check(app.includes('const STORAGE = "afa-gm-franchise-builder-v029"'), "slot 1 save key changed");
 check(brand.includes('VERSION: "0.1.62"'), "brand version is not 0.1.62");
-check(sw.includes('const SW_VERSION = "v076"'), "service worker is not v076");
+check(sw.includes('const SW_VERSION = "v077"'), "service worker is not v077");
+const mobileCss = fs.readFileSync(root + "css/mobile.css", "utf8");
+check(mobileCss.includes("overflow-y: auto") && mobileCss.includes("-webkit-overflow-scrolling: touch"), "mobile screens lack native vertical scrolling");
+check(mobileCss.includes("max-height: 100%") && mobileCss.includes("flex: 1 1 0%"), "mobile screens are not constrained to the app viewport");
 check(index.includes("?v=076") && !index.includes("?v=071"), "index cache query was not bumped");
+check(index.includes("css/mobile.css?v=077") && sw.includes("./css/mobile.css?v=077"), "updated mobile stylesheet is not versioned and precached");
 check(!index.includes("careers/careers-data.js"), "careers data still loads on first paint");
 check(!index.includes("js/stats-2025.js"), "stats-2025 still loads on first paint");
 check(!index.includes("js/workspace-ui.js"), "workspace still loads on first paint");

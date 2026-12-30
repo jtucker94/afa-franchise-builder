@@ -4,7 +4,7 @@
  * Repo size is not phone download size. Precache is the first-install cost.
  */
 // Bump this on each shell release so browsers detect the worker change and recheck asset hashes.
-const SW_VERSION = "v076";
+const SW_VERSION = "v077";
 const SHELL_CACHE = "afa-shell";
 const DATA_CACHE = "afa-data";
 const META_CACHE = "afa-meta";
@@ -23,7 +23,7 @@ const SHELL_URLS = [
   "./assets/gridlock-afa-logo.svg",
   "./assets/usa-map.svg?v=076",
   "./css/style.css?v=076",
-  "./css/mobile.css?v=076",
+  "./css/mobile.css?v=077",
   "./css/hub-menu.css?v=076",
   "./css/broadcast.css?v=076",
   "./stadiums/stadium.css?v=076",

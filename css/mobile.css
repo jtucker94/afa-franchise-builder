@@ -44,9 +44,9 @@
 @media (max-width: 900px) {
   html, body, #app {
     height: 100%;
-    height: 100dvh;
     overflow: hidden;
   }
+  html { height: 100dvh; }
   body {
     padding-top: var(--safe-top);
     padding-left: var(--safe-left);
@@ -54,9 +54,13 @@
   }
   .screen {
     height: 100%;
-    height: 100dvh;
-    overflow: auto;
+    min-height: 0;
+    max-height: 100%;
+    flex: 1 1 0%;
+    overflow-x: hidden;
+    overflow-y: auto;
     -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
   }
 
   /* Menu / mode / story */
@@ -84,7 +88,8 @@
     justify-content: flex-start;
     align-items: stretch;
     padding: 16px 12px calc(24px + var(--safe-bottom));
-    overflow: auto;
+    overflow-x: hidden;
+    overflow-y: auto;
     -webkit-overflow-scrolling: touch;
   }
   #screen-mode > div {
@@ -106,13 +111,17 @@
     justify-content: flex-start;
     align-items: center;
     padding: 24px 12px calc(24px + var(--safe-bottom) + 48px);
-    overflow: auto;
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
   }
   #screen-story.active {
     justify-content: flex-start;
     align-items: center;
     padding: 24px 12px calc(24px + var(--safe-bottom));
-    overflow: auto;
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
   }
 
   /* Topbars collapse into compact chrome */
@@ -1174,4 +1183,3 @@
 @media (orientation: portrait) and (max-width: 800px) {
   .sideline-grid { grid-template-columns: 1fr; }
 }
-
