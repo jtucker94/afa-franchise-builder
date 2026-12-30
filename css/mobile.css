@@ -796,10 +796,18 @@
   body.screen-coaches-active .save-fab { display: none !important; }
 
   #screen-menu.active, #screen-mode.active, #screen-story.active {
-    overflow: auto;
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
     justify-content: flex-start !important;
     align-items: stretch;
-    padding: 6px calc(12px + var(--safe-right)) 8px calc(12px + var(--safe-left)) !important;
+    padding: 6px calc(12px + var(--safe-right)) calc(8px + var(--safe-bottom)) calc(12px + var(--safe-left)) !important;
+  }
+  #screen-story .story-copy {
+    width: 100%;
+    max-width: 720px;
+    min-width: 0;
+    margin-inline: auto;
   }
   #screen-menu .pwa-install-hint { display: none !important; }
   #screen-menu .menu-card {
