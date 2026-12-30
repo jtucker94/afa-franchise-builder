@@ -85,7 +85,7 @@
 
   function freshState() {
     return {
-      version: "0.1.61",
+      version: "0.1.62",
       phase: "menu",
       mode: null,
       userTeamId: null,
@@ -120,6 +120,7 @@
       stadiums: null,
       dynasty: null,
       philosophy: {},
+      teamBranding: {},
       chemistry: {},
       gamePlans: {},
       lastWatchedGame: null,
@@ -278,7 +279,7 @@
     });
     return AFADraft.clashesWithAny(p, owned);
   }
-  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.61";
+  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.62";
   let saveTimer = null;
   let saveQueued = false;
   function save(opts) {
@@ -367,6 +368,7 @@
       if (typeof state.useStatGrades !== "boolean") state.useStatGrades = true;
       if (!state.hooks) state.hooks = { stadiums: null, dynasty: null, gameday: null };
       if (!state.philosophy) state.philosophy = {};
+      if (!state.teamBranding || typeof state.teamBranding !== "object") state.teamBranding = {};
       if (!state.chemistry) state.chemistry = {};
       if (!state.gamePlans) state.gamePlans = {};
       if (!state.trainingFocus) state.trainingFocus = {};
@@ -533,7 +535,7 @@
     try { rec = (records()[team.id]) || rec; } catch (e) {}
     if (recEl) recEl.textContent = rec.w + "–" + rec.l + (rec.t ? "–" + rec.t : "");
     if (logo) {
-      if (team.logo) { logo.src = "logos/" + team.logo; logo.alt = ""; logo.hidden = false; }
+      if (team.logo) { logo.src = teamLogoSrc(team); logo.alt = ""; logo.hidden = false; }
       else logo.hidden = true;
     }
   }
@@ -542,7 +544,13 @@
     if (!window.AFATheme) return;
     const id = (ui && (ui.viewTeamId || (state && state.userTeamId))) || null;
     const team = id ? teamById(id) : null;
-    AFATheme.apply(team && team.primary && team.secondary && team.logo ? team : null);
+    if (!team || !team.primary || !team.secondary || !team.logo) { AFATheme.apply(null); return; }
+    const custom = teamBrand(team.id);
+    AFATheme.apply(Object.assign({}, team, {
+      primary: brandColor(team, "primary"),
+      secondary: brandColor(team, "secondary"),
+      logoData: safeBrandLogo(custom.logoData)
+    }));
   }
 
   function showScreen(id) {
@@ -791,9 +799,93 @@
 
   function logoImg(team, size) {
     const cls = "logo" + (size === "lg" ? " lg" : size === "sm" ? " sm" : "");
-    return '<img class="' + cls + '" data-peek-team="' + team.id + '" src="logos/' + team.logo + '" alt="' + displayName(team) +
+    return '<img class="' + cls + '" data-peek-team="' + team.id + '" src="' + teamLogoSrc(team) + '" alt="' + displayName(team) +
       '" loading="lazy" decoding="async" width="40" height="40" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'grid\'">' +
       '<div class="' + cls + ' fallback" data-peek-team="' + team.id + '" style="display:none;background:' + team.primary + '">' + team.abbr + '</div>';
+  }
+
+  function teamBrand(teamId) {
+    return state && state.teamBranding && state.teamBranding[teamId] && typeof state.teamBranding[teamId] === "object" ? state.teamBranding[teamId] : {};
+  }
+  function brandColor(team, key) {
+    const value = teamBrand(team.id)[key];
+    return /^#[0-9a-fA-F]{6}$/.test(String(value || "")) ? value : team[key];
+  }
+  function safeBrandLogo(value) {
+    const data = String(value || "");
+    return data.length <= 180000 && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(data) ? data : "";
+  }
+  function teamLogoSrc(team) {
+    return safeBrandLogo(teamBrand(team.id).logoData) || ("logos/" + team.logo);
+  }
+  function renderBrandingHTML(team) {
+    const primary = brandColor(team, "primary");
+    const secondary = brandColor(team, "secondary");
+    const uploaded = !!safeBrandLogo(teamBrand(team.id).logoData);
+    return `<div class="brand-editor">
+      <header class="brand-editor-head"><div><p class="eyebrow">Franchise identity</p><h1>Branding Studio</h1><p>Make ${displayName(team)} yours. Your palette and logo are saved with this franchise.</p></div>
+        <div class="brand-identity-preview" style="--preview-primary:${primary};--preview-secondary:${secondary}"><img id="brand-preview-logo" src="${teamLogoSrc(team)}" alt="${displayName(team)} logo"><strong>${displayName(team)}</strong><span>${team.abbr} · CLUB IDENTITY</span></div>
+      </header>
+      <div class="brand-editor-grid">
+        <section class="panel brand-editor-panel"><div class="panel-h"><strong>Color palette</strong><span>Live preview</span></div><div class="panel-b">
+          <p class="help">Choose the primary and secondary colors used for this team throughout the hub.</p>
+          <label class="brand-color-control"><span><strong>Primary</strong><small>Main identity color</small></span><input id="brand-color-primary" type="color" value="${primary}" aria-label="Primary team color"></label>
+          <label class="brand-color-control"><span><strong>Secondary</strong><small>Supporting color</small></span><input id="brand-color-secondary" type="color" value="${secondary}" aria-label="Secondary team color"></label>
+          <div class="brand-swatches"><span style="background:${primary}"></span><span style="background:${secondary}"></span><em>Preview palette</em></div>
+        </div></section>
+        <section class="panel brand-editor-panel"><div class="panel-h"><strong>Team logo</strong><span>${uploaded ? "Custom logo active" : "Original logo"}</span></div><div class="panel-b">
+          <div class="brand-upload-preview"><img id="brand-upload-preview" src="${teamLogoSrc(team)}" alt="Current team logo"><div><strong>${uploaded ? "Custom logo" : "Official club mark"}</strong><p class="help">PNG, JPEG, or WebP. The image is resized for the game and saved with your franchise.</p></div></div>
+          <input id="brand-logo-file" class="brand-file-input" type="file" accept="image/png,image/jpeg,image/webp" aria-label="Upload a custom team logo"><label class="btn brand-upload-label" for="brand-logo-file">Upload custom logo</label>
+          <button class="btn btn-ghost" id="brand-reset" type="button">Restore original branding</button>
+        </div></section>
+      </div>
+      <p class="brand-save-note" role="status">Changes save automatically to this franchise. Other teams keep their own identity.</p>
+    </div>`;
+  }
+  function bindBrandingEvents(team) {
+    const primary = $("brand-color-primary");
+    const secondary = $("brand-color-secondary");
+    function setColor(key, input) {
+      if (!input || !/^#[0-9a-fA-F]{6}$/.test(input.value)) return;
+      state.teamBranding = state.teamBranding || {};
+      state.teamBranding[team.id] = Object.assign({}, teamBrand(team.id), { [key]: input.value.toUpperCase() });
+      syncTeamTheme();
+      const preview = document.querySelector(".brand-identity-preview");
+      if (preview) preview.style.setProperty(key === "primary" ? "--preview-primary" : "--preview-secondary", input.value);
+      const swatches = document.querySelectorAll(".brand-swatches span");
+      if (swatches[key === "primary" ? 0 : 1]) swatches[key === "primary" ? 0 : 1].style.background = input.value;
+      save({ immediate: false });
+    }
+    if (primary) primary.addEventListener("input", () => setColor("primary", primary));
+    if (secondary) secondary.addEventListener("input", () => setColor("secondary", secondary));
+    const fileInput = $("brand-logo-file");
+    if (fileInput) fileInput.addEventListener("change", () => {
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      if (!/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > 5 * 1024 * 1024) { toast("Choose a PNG, JPEG, or WebP under 5 MB."); fileInput.value = ""; return; }
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const canvas = document.createElement("canvas"); canvas.width = 128; canvas.height = 128;
+        const ctx = canvas.getContext("2d");
+        const scale = Math.min(128 / img.naturalWidth, 128 / img.naturalHeight);
+        const w = Math.max(1, Math.round(img.naturalWidth * scale)); const h = Math.max(1, Math.round(img.naturalHeight * scale));
+        ctx.clearRect(0, 0, 128, 128); ctx.drawImage(img, (128 - w) / 2, (128 - h) / 2, w, h);
+        const logoData = safeBrandLogo(canvas.toDataURL("image/png"));
+        if (!logoData) { toast("That logo is too detailed to save. Try a simpler or smaller image."); return; }
+        state.teamBranding = state.teamBranding || {};
+        state.teamBranding[team.id] = Object.assign({}, teamBrand(team.id), { logoData });
+        save(); renderHub(); toast("Custom team logo saved.");
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); toast("That image could not be opened."); };
+      img.src = url;
+    });
+    const reset = $("brand-reset");
+    if (reset) reset.onclick = () => {
+      if (state.teamBranding) delete state.teamBranding[team.id];
+      save(); renderHub(); toast("Original team branding restored.");
+    };
   }
 
   function clubRecordLabel(teamId) {
@@ -4865,6 +4957,7 @@
     syncHubDraftTab();
 
     const vt = teamById(viewTeamId());
+    syncTeamTheme();
     bindTeamPeek();
     $("hub-team-select").innerHTML = TEAMS.map((t) =>
       `<option value="${t.id}" ${t.id === vt.id ? "selected" : ""}>${displayName(t)}</option>`
@@ -4926,10 +5019,12 @@
     else if (ui.hubTab === "offseason") body.innerHTML = renderOffseasonHTML();
     else if (ui.hubTab === "gameplan") body.innerHTML = gameplanHTML(vt);
     else if (ui.hubTab === "roles") body.innerHTML = rolesHTML(vt);
+    else if (ui.hubTab === "branding") body.innerHTML = renderBrandingHTML(vt);
     else if (ui.hubTab === "guide") body.innerHTML = guideHTML();
     else body.innerHTML = renderLeagueHomeHTML(vt);
 
     bindHubEvents();
+    if (ui.hubTab === "branding") bindBrandingEvents(vt);
     bindScoutHover(body);
     try { updateClubBar(); } catch (e) {}
   }
@@ -5734,7 +5829,7 @@
       <div class="panel-h"><strong>AFA map</strong><span class="help">Real cities</span></div>
       <div class="panel-b">
         <div class="usa-map" id="usa-map" role="group" aria-label="Map of the United States with AFA clubs at their real cities">
-          <img class="usa-map-img" src="assets/usa-map.svg?v=075" alt="" aria-hidden="true">
+          <img class="usa-map-img" src="assets/usa-map.svg?v=076" alt="" aria-hidden="true">
           <svg class="usa-map-lines" viewBox="0 0 900 530" preserveAspectRatio="none" aria-hidden="true">${leaders}</svg>
           ${dots}
           ${tags}

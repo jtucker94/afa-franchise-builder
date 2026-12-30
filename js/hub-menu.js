@@ -9,14 +9,14 @@
   "use strict";
   var MENUS = {
     home: [["home", "Home"], ["sim", "Play Week"], ["act:sim", "Simulate"], ["act:save", "Save"], ["act:reset", "Reset save"]],
-    team: [["culture", "Overview"], ["club", "Team page"], ["develop", "Development"], ["morale", "Locker room"], ["contracts", "Contracts"], ["injuries", "Injuries"], ["roles", "Roles"], ["stadium", "Stadium"], ["dynasty", "Dynasty"]],
+    team: [["culture", "Overview"], ["club", "Team page"], ["branding", "Branding"], ["develop", "Development"], ["morale", "Locker room"], ["contracts", "Contracts"], ["injuries", "Injuries"], ["roles", "Roles"], ["stadium", "Stadium"], ["dynasty", "Dynasty"]],
     schedule: [["slate", "Schedule"], ["sim", "Play Week"], ["gameplan", "Gameplan"], ["gameday", "Game Day"]],
     league: [["standings", "Standings"], ["leaders", "Leaders"], ["history", "History"], ["playoffs", "Playoffs"], ["draftboard", "Draft board"], ["offseason", "Offseason"], ["players", "Players"], ["signings", "Free Agency"], ["college", "College Scouting"], ["guide", "Guide"]],
     roster: [["roster", "Roster"], ["lineup", "Depth Chart"], ["trades", "Trade"]]
   };
   // Pages reached from a top tab's page through its section buttons.
   var SECTIONS = {
-    team: { top: "culture", items: [["culture", "Overview"], ["club", "Team page"], ["develop", "Development"], ["morale", "Locker room"], ["contracts", "Contracts"], ["injuries", "Injuries"], ["roles", "Roles"], ["stadium", "Stadium"], ["dynasty", "Dynasty"]] },
+    team: { top: "culture", items: [["culture", "Overview"], ["club", "Team page"], ["branding", "Branding"], ["develop", "Development"], ["morale", "Locker room"], ["contracts", "Contracts"], ["injuries", "Injuries"], ["roles", "Roles"], ["stadium", "Stadium"], ["dynasty", "Dynasty"]] },
     schedule: { top: "slate", items: [["slate", "Schedule"], ["sim", "Play Week"], ["gameplan", "Gameplan"], ["gameday", "Game Day"]] },
     league: { top: "standings", items: [["standings", "Standings"], ["leaders", "Leaders"], ["history", "History"], ["playoffs", "Playoffs"], ["draftboard", "Draft board"], ["offseason", "Offseason"], ["players", "Players"], ["signings", "Free Agency"], ["college", "College Scouting"], ["guide", "Guide"]] }
   };

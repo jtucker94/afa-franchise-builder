@@ -14,13 +14,13 @@ const hubMenu = fs.readFileSync(root + "js/hub-menu.js", "utf8");
 const hubMenuCss = fs.readFileSync(root + "css/hub-menu.css", "utf8");
 
 check(app.includes('const STORAGE = "afa-gm-franchise-builder-v029"'), "slot 1 save key changed");
-check(brand.includes('VERSION: "0.1.61"'), "brand version is not 0.1.61");
-check(sw.includes('const SW_VERSION = "v075"'), "service worker is not v075");
-check(index.includes("?v=075") && !index.includes("?v=071"), "index cache query was not bumped");
+check(brand.includes('VERSION: "0.1.62"'), "brand version is not 0.1.62");
+check(sw.includes('const SW_VERSION = "v076"'), "service worker is not v076");
+check(index.includes("?v=076") && !index.includes("?v=071"), "index cache query was not bumped");
 check(!index.includes("careers/careers-data.js"), "careers data still loads on first paint");
 check(!index.includes("js/stats-2025.js"), "stats-2025 still loads on first paint");
 check(!index.includes("js/workspace-ui.js"), "workspace still loads on first paint");
-check(index.includes("js/lazy-load.js?v=075") && index.includes("js/season-integrity.js?v=075"), "new boot helpers missing");
+check(index.includes("js/lazy-load.js?v=076") && index.includes("js/season-integrity.js?v=076"), "new boot helpers missing");
 check(sw.includes("no background revalidation"), "service worker still revalidates versioned assets");
 check(app.includes("capturePlayerState") && app.includes("restorePlayerState"), "player state is not saved and restored");
 check(app.includes("beginOffseasonRollover") && app.includes("growCap"), "cap and contract rollover missing");
