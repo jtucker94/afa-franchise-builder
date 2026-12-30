@@ -4831,12 +4831,19 @@
     else if (ui.hubTab === "roster") body.innerHTML = renderRosterHTML(vt);
     else if (ui.hubTab === "players") {
       body.innerHTML = '<div id="players-tab" style="height:75vh"><p class="help">Loading player careers…</p></div>';
+      const playersMount = document.getElementById("players-tab");
+      const canUpdatePlayersView = () => ui.hubTab === "players" && body === $("hub-body") && playersMount && playersMount.isConnected && body.contains(playersMount);
       const mountPlayers = () => {
+        if (!canUpdatePlayersView()) return;
         if (window.AFAPlayersTab) {
           try { AFAPlayersTab.mount("players-tab", state); } catch (e) { console.warn("players tab", e); }
-        } else body.innerHTML = '<p class="help">Players aren\'t available right now.</p>';
+        } else playersMount.innerHTML = '<p class="help">Players aren\'t available right now.</p>';
       };
-      if (window.AFALazy && AFALazy.careers) AFALazy.careers().then((ok) => { if (ok) mountPlayers(); else body.innerHTML = '<p class="help">Player careers stayed unloaded.</p>'; }).catch(() => mountPlayers());
+      if (window.AFALazy && AFALazy.careers) AFALazy.careers().then((ok) => {
+        if (!canUpdatePlayersView()) return;
+        if (ok) mountPlayers();
+        else playersMount.innerHTML = '<p class="help">Player careers stayed unloaded.</p>';
+      }).catch(() => mountPlayers());
       else mountPlayers();
     }
     else if (ui.hubTab === "lineup") body.innerHTML = renderHubLineupHTML(vt);
