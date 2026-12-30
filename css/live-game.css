@@ -56,6 +56,22 @@
 }
 .lg-other.on { border-color: #ffe14a; }
 .lg-field, .lg-wp-chart { width: 100%; height: auto; display: block; margin-top: 8px; }
+.lg-snap-wrap { margin: 8px 0 10px; padding: 10px; background: linear-gradient(145deg, #121a2c, #0e1727); border: 1px solid var(--lg-line); border-radius: 14px; }
+.lg-snap-head, .lg-playbook-title { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.lg-snap-head span, .lg-playbook-title span { color: var(--lg-muted); font-size: 12px; }
+.lg-snap-field { display: block; width: 100%; height: auto; margin-top: 8px; border-radius: 10px; overflow: hidden; }
+.lg-snap-legend { display: flex; justify-content: center; gap: 18px; flex-wrap: wrap; margin-top: 6px; font-size: 12px; color: var(--lg-muted); }
+.lg-snap-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.lg-snap-legend i { width: 10px; height: 10px; border: 1px solid white; border-radius: 50%; background: var(--dot); }
+.lg-snap-result { margin: 6px 0 0; text-align: center; font-size: 13px; font-weight: 700; }
+.lg-playbook { margin: 8px 0 12px; padding: 10px; background: var(--lg-panel); border: 1px solid #345070; border-radius: 12px; }
+.lg-play-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.lg-play-option { appearance: none; min-height: 56px; padding: 8px 10px; border: 1px solid var(--lg-line); border-radius: 10px; color: var(--lg-text); background: #17233a; text-align: left; font: inherit; cursor: pointer; }
+.lg-play-option strong, .lg-play-option small { display: block; }
+.lg-play-option strong { font-size: 13px; }
+.lg-play-option small { margin-top: 3px; color: var(--lg-muted); font-size: 11px; line-height: 1.25; }
+.lg-play-option:hover { border-color: #5ce1e6; background: #1c2d48; }
+.lg-play-option:focus-visible { outline: 3px solid #5ce1e6; outline-offset: 2px; }
 .lg-drive-sum { margin: 6px 2px 8px; font-size: 13px; }
 .lg-wp {
   background: var(--lg-panel);
@@ -113,4 +129,5 @@
 @media (min-width: 800px) {
   .lg-controls { grid-template-columns: repeat(4, 1fr); }
   .lg-feed { max-height: 520px; }
+  .lg-play-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }

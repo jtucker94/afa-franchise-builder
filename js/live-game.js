@@ -333,6 +333,84 @@
       + marks + path + dots + tag
       + "</svg>";
   }
+  function snapFieldSVG(play, home, away) {
+    var book = root.AFAPlaybook;
+    var pbPlay = book && play && play.playbookId ? book.byId(play.playbookId) : null;
+    if (!pbPlay && book && play) pbPlay = book.byCall(play.offCall);
+    if (!pbPlay && book) pbPlay = book.byId("inside_zone");
+    var formation = book && pbPlay && book.FORMATIONS[pbPlay.formation];
+    var slots = formation ? formation.slots : { LT: [-1,-4], LG: [-1,-2], C: [-1,0], RG: [-1,2], RT: [-1,4], QB: [-5,0], RB: [-6,2], TE: [-1,6], WR1: [-1,-19], WR2: [-1,17], WR3: [-1,10] };
+    var defSlots = (book && book.DEFENSE) || { DE1:[1,-5],DT1:[1,-1.5],DT2:[1,1.5],DE2:[1,5],LB1:[5,-4],LB2:[5.5,0],LB3:[5,4],CB1:[7,-18],CB2:[7,16],S1:[13,-7],S2:[13,7] };
+    var offColor = (play && play.side === "away" ? away.primary : home.primary) || "#1689ff";
+    var defColor = (play && play.side === "away" ? home.primary : away.primary) || "#e34b4b";
+    var spot = play && play.preYardline != null && Number.isFinite(Number(play.preYardline)) ? Number(play.preYardline) : 50;
+    var direction = play && play.side === "away" ? -1 : 1;
+    function fieldX(yardline) { return clamp(36 + (direction > 0 ? yardline : 100 - yardline) * 6.48, 36, 684); }
+    function xAt(yards) { return clamp(fieldX(spot) + direction * yards * 8.5, 28, 692); }
+    function yAt(yards) { return clamp(180 + yards * 5.0, 24, 336); }
+    function marker(cx, cy, endX, endY, label, color, cls, midX, midY) {
+      var valuesX = [cx, midX == null ? cx : midX, endX].map(function (n) { return (+n).toFixed(1); }).join(";");
+      var valuesY = [cy, midY == null ? cy : midY, endY].map(function (n) { return (+n).toFixed(1); }).join(";");
+      return '<g class="lg-player ' + cls + '"><circle cx="' + cx + '" cy="' + cy + '" r="8" fill="' + esc(color) + '" stroke="#fff" stroke-width="1.5"><animate attributeName="cx" values="' + valuesX + '" keyTimes="0;.38;1" dur="850ms" fill="freeze"/><animate attributeName="cy" values="' + valuesY + '" keyTimes="0;.38;1" dur="850ms" fill="freeze"/></circle><text x="' + cx + '" y="' + (cy + 3) + '" text-anchor="middle" font-size="7" font-weight="800" fill="#fff">' + esc(label.slice(0, 2)) + '</text><title>' + esc(label) + '</title></g>';
+    }
+    var offense = "", defense = "";
+    Object.keys(slots).forEach(function (slot) {
+      var pos = slots[slot], assignment = pbPlay && pbPlay.assign && pbPlay.assign[slot];
+      var cx = xAt(pos[0]), cy = yAt(pos[1]), endX = cx, endY = cy, midX = cx, midY = cy;
+      if (assignment && assignment.path && assignment.path.length > 1) {
+        var pts = assignment.path;
+        var first = pts[Math.min(1, pts.length - 1)], last = pts[pts.length - 1];
+        var middle = pts[Math.floor((pts.length - 1) / 2)];
+        midX = xAt(pos[0] + first[0]); midY = yAt(pos[1] + first[1]);
+        endX = xAt(pos[0] + last[0]); endY = yAt(pos[1] + last[1]);
+        if (middle) { midX = xAt(pos[0] + middle[0]); midY = yAt(pos[1] + middle[1]); }
+      }
+      offense += marker(cx, cy, endX, endY, slot, offColor, "lg-off-player", midX, midY);
+    });
+    Object.keys(defSlots).forEach(function (slot) {
+      var pos = defSlots[slot], cx = xAt(pos[0]), cy = yAt(pos[1]);
+      var call = play && play.defCall || "cover3";
+      var retreat = /cover|quarters/.test(call) ? (/^S/.test(slot) ? 7 : (/^CB/.test(slot) ? 5 : 2)) : (/^DE|^DT/.test(slot) ? -3 : -1);
+      defense += marker(cx, cy, xAt(pos[0] + retreat), yAt(pos[1] * 0.82), slot, defColor, "lg-def-player", xAt(pos[0] + retreat * 0.45), yAt(pos[1] * 0.92));
+    });
+    var yardLines = "";
+    for (var i = 0; i <= 10; i++) {
+      var x = 36 + i * 64.8;
+      yardLines += '<line x1="' + x + '" y1="16" x2="' + x + '" y2="344" stroke="rgba(255,255,255,.22)" stroke-width="1"/><text x="' + x + '" y="14" fill="#e8eefc" text-anchor="middle" font-size="8">' + (i * 10) + '</text>';
+    }
+    var ballStart = fieldX(spot);
+    var ballEnd = play && play.postYardline != null && Number.isFinite(Number(play.postYardline))
+      ? fieldX(Number(play.postYardline)) : xAt(Number(play && play.yards) || 0);
+    if (play && play.complete === false && !play.interception) ballEnd = ballStart;
+    var ball = play && (play.kind === "run" || play.kind === "pass")
+      ? '<circle class="lg-ball" cx="' + ballStart.toFixed(1) + '" cy="180" r="4" fill="#ffe14a" stroke="#fff"><animate attributeName="cx" values="' + ballStart.toFixed(1) + ';' + ballStart.toFixed(1) + ';' + ballEnd.toFixed(1) + '" keyTimes="0;.38;1" dur="850ms" fill="freeze"/></circle>' : "";
+    var headline = play ? playHeadline(play) : "Opening snap";
+    var concept = pbPlay ? (pbPlay.name + " · " + formation.name) : (play && play.label || "Pre-snap alignment");
+    var offenseTeam = play && play.side === "away" ? away : home;
+    var defenseTeam = play && play.side === "away" ? home : away;
+    var leftLabel = direction > 0 ? "OFFENSE · " + (offenseTeam.abbr || "") : "DEFENSE · " + (defenseTeam.abbr || "");
+    var rightLabel = direction > 0 ? "DEFENSE · " + (defenseTeam.abbr || "") : "OFFENSE · " + (offenseTeam.abbr || "");
+    return '<div class="lg-snap-wrap"><div class="lg-snap-head"><strong>Snap-by-snap field</strong><span>' + esc(concept) + '</span></div>'
+      + '<svg class="lg-snap-field" viewBox="0 0 720 360" role="img" aria-label="Animated football snap with eleven offensive and eleven defensive players">'
+      + '<rect x="0" y="16" width="720" height="328" rx="12" fill="#174a2a"/><rect x="0" y="16" width="32" height="328" fill="#143d68"/><rect x="688" y="16" width="32" height="328" fill="#6b2424"/>'
+      + yardLines + '<line x1="' + ballStart.toFixed(1) + '" y1="16" x2="' + ballStart.toFixed(1) + '" y2="344" stroke="#ffe14a" stroke-width="2" stroke-dasharray="5 4"/>'
+      + '<text x="36" y="337" fill="#fff" font-size="9">' + esc(leftLabel) + '</text><text x="632" y="337" fill="#fff" font-size="9" text-anchor="end">' + esc(rightLabel) + '</text>'
+      + defense + offense + ball + '</svg><div class="lg-snap-legend"><span><i style="--dot:' + esc(offColor) + '"></i>Offense · ' + esc(play && play.side === "away" ? away.abbr : home.abbr) + '</span><span><i style="--dot:' + esc(defColor) + '"></i>Defense · ' + esc(play && play.side === "away" ? home.abbr : away.abbr) + '</span></div>'
+      + '<p class="lg-snap-result">' + esc(headline) + (play && play.yards != null ? ' · ' + esc(String(play.yards)) + ' yd' : '') + '</p></div>';
+  }
+  function playCallPanel(pending, coachSide) {
+    if (!pending || pending.kind !== "playcall" || !root.AFAPlaybook) return "";
+    var offense = pending.situation && pending.situation.possession === coachSide;
+    var side = offense ? "offense" : "defense";
+    var plays = root.AFAPlaybook.choices(side);
+    var title = offense ? "Call the offense · choose a play" : "Call the defense · choose a response";
+    var cards = plays.map(function (p) {
+      var call = offense ? p.engineCall : p.call;
+      var meta = offense ? (p.kind.toUpperCase() + " · " + p.formationName) : p.description;
+      return '<button class="lg-play-option" type="button" data-live-call data-live-side="' + side + '" data-live-call-name="' + esc(call) + '"' + (offense ? ' data-live-playbook="' + esc(p.id) + '"' : '') + ' aria-label="' + esc(p.name + ", " + meta) + '"><strong>' + esc(p.name) + '</strong><small>' + esc(meta) + '</small></button>';
+    }).join("");
+    return '<section class="lg-playbook" aria-label="' + esc(title) + '"><div class="lg-playbook-title"><strong>' + esc(title) + '</strong><span>' + esc(pending.label || "") + '</span></div><div class="lg-play-options">' + cards + '</div></section>';
+  }
   function wpPath(points, side) {
     if (!points.length) return "";
     var w = 360, h = 88;
@@ -402,6 +480,9 @@
     var sit = situationFrom(plays, ctx.liveSit);
     var drive = currentDrive(plays);
     var driveTeam = drive.side === "away" ? away : home;
+    var lastPlay = plays.length ? plays[plays.length - 1] : null;
+    var fieldView = snapFieldSVG(lastPlay, home, away);
+    var callPanel = playCallPanel(ctx.pendingCall, ctx.coachSide);
     var poss = sit.possession === "away" ? away : home;
     var def = sit.possession === "away" ? home : away;
     var midLine = ctx.final ? "Final" : downDistance(sit.down, sit.distance, poss.abbr, def.abbr, sit.yardline);
@@ -448,6 +529,7 @@
       + '<div class="lg-team home" style="--club:' + esc(home.primary || "#0a2a4a") + '"><b>' + (sit.homeScore || 0) + '</b><small>' + homeRec.w + "-" + homeRec.l + (homeRec.t ? "-" + homeRec.t : "") + '</small><span class="lg-abbr">' + esc(home.abbr || "HME") + "</span></div>"
       + "</div>"
       + '<div class="lg-strip" aria-label="Other games this week">' + (strip || "<span>No other games on this slate.</span>") + "</div>"
+      + fieldView + callPanel
       + driveChartSVG(drive, home, away)
       + '<p class="lg-drive-sum">' + esc(driveSummary(drive, driveTeam.abbr)) + " <span class=\"sim-tag\">Simulated</span></p>"
       + '<div class="lg-wp"><div class="lg-wp-head"><strong>Win probability</strong><span class="sim-tag">Simulated</span></div>'
@@ -480,6 +562,8 @@
     winProbSeries: winProbSeries,
     otherGames: otherGames,
     feedItems: feedItems,
+    snapFieldSVG: snapFieldSVG,
+    playCallPanel: playCallPanel,
     render: render
   };
   root.AFALiveGame = api;

@@ -315,6 +315,20 @@ try {
   await metrics(1280, 900);
   await shot("text-drive-desktop");
 
+  const livePlaybook = await evalJson("JSON.stringify((function(){var home={id:'smoke-home',abbr:'HOM',name:'Smoke Home',nickname:'Home',primary:'#0a2a4a',secondary:'#ffffff',roster:AFAGameDay.makeDemoRoster(824,80)};var away={id:'smoke-away',abbr:'AWY',name:'Smoke Away',nickname:'Away',primary:'#8a1c1c',secondary:'#ffffff',roster:AFAGameDay.makeDemoRoster(825,80)};var live=AFAGameDay.createLiveGame(home,away,{seed:824,coachSide:'home',manualPlayCalling:true});var mount=document.getElementById('gameplay-smoke-mount');if(!mount){mount=document.createElement('div');mount.id='gameplay-smoke-mount';document.body.appendChild(mount);}var ctx={game:{id:'smoke-game',home:home.id,away:away.id},home:home,away:away,plays:live.plays,pendingCall:live.pending,coachSide:'home',records:{},weekGames:[],teamById:function(){return null;}};mount.innerHTML=AFALiveGame.render(ctx);window.__systemsLiveFixture={home:home,away:away,live:live,ctx:ctx};return{field:!!mount.querySelector('.lg-snap-field'),options:mount.querySelectorAll('[data-live-call]').length,players:mount.querySelectorAll('.lg-player').length};})())");
+  status.steps.livePlaybookDesktop = livePlaybook;
+  if (!livePlaybook || !livePlaybook.field || livePlaybook.options < 6 || livePlaybook.players !== 22) throw new Error("live-game fixture did not render both teams and multi-play options");
+  await metrics(390, 844);
+  const livePhone = await evalJson("JSON.stringify((function(){var grid=document.querySelector('#gameplay-smoke-mount .lg-play-options'); var buttons=[].slice.call(document.querySelectorAll('#gameplay-smoke-mount [data-live-call]')); return {options:buttons.length, gridFit:!!(grid&&grid.scrollWidth<=grid.clientWidth+1), touchTargets:buttons.every(function(b){return b.getBoundingClientRect().height>=44;})};})())");
+  status.steps.livePlaybookPhone = livePhone;
+  if (!livePhone || livePhone.options < 6 || !livePhone.gridFit || !livePhone.touchTargets) throw new Error("live-game playbook does not fit or provide touch-sized options on phone");
+  await shot("live-game-playbook-iphone");
+  const snapResult = await evalJson("JSON.stringify((function(){var f=window.__systemsLiveFixture;var mount=document.getElementById('gameplay-smoke-mount');var selected=mount.querySelector('[data-live-call]');var before=f.live.plays.length;var offense=f.live.pending&&f.live.pending.situation&&f.live.pending.situation.possession===f.live.pending.coachSide;var choice={};if(selected)choice[offense?'off':'def']=selected.getAttribute('data-live-call');var playbook=mount.querySelector('[data-live-playbook-id]');if(offense&&playbook)choice.playbookId=playbook.getAttribute('data-live-playbook-id');if(selected)f.live.decide(choice);f.ctx.plays=f.live.plays;f.ctx.pendingCall=f.live.pending;mount.innerHTML=AFALiveGame.render(f.ctx);return{field:!!mount.querySelector('.lg-snap-field'),snapCards:mount.querySelectorAll('.lg-card').length,headline:(mount.querySelector('.lg-snap-result')||{}).textContent||'',snapDelta:f.live.plays.length-before};})())");
+  status.steps.liveSnapResult = snapResult;
+  if (!snapResult || !snapResult.field || snapResult.snapCards < 2 || !snapResult.headline || snapResult.snapDelta !== 1) throw new Error("calling a live play did not append and render exactly one resolved snap");
+  await metrics(1280, 900);
+  await shot("live-game-playbook-desktop");
+
   async function checkTheme(id, primary, tab, shotName) {
     await evalJson("JSON.stringify((function(){var s=document.getElementById('hub-team-select'); if(!s) return false; s.value='" + id + "'; s.dispatchEvent(new Event('change')); var tab=document.querySelector('#hub-nav [data-tab=" + tab + "]'); if(tab) tab.click(); return true;})())");
     await wait(400);

@@ -1157,6 +1157,10 @@
         if (!cursorFresh) cursor = it.next();
         cursorFresh = false;
         if (cursor.done) break;
+        if (cursor.value && cursor.value.type === "play") {
+          take(cursor.value);
+          return cursor.value;
+        }
         const decided = take(cursor.value);
         if (decided) { cursorFresh = true; return decided; }
       }
@@ -1316,7 +1320,25 @@
           opts.fourthOverrides[state.playIndex] = choice;
         }
       }
+      if (opts.liveCoaching && opts.manualPlayCalling && opts.coachSide) {
+        const choice = yield {
+          type: "decision", kind: "playcall", playIndex: state.playIndex,
+          situation: snapshotState(state), label: situationLabel(state)
+        };
+        if (choice && typeof choice === "object") {
+          opts.callOverrides = opts.callOverrides || {};
+          opts.callOverrides[state.playIndex] = Object.assign({}, opts.callOverrides[state.playIndex] || {}, {
+            off: choice.off || (opts.callOverrides[state.playIndex] || {}).off,
+            def: choice.def || (opts.callOverrides[state.playIndex] || {}).def
+          });
+          if (choice.playbookId) {
+            opts.playbookOverrides = opts.playbookOverrides || {};
+            opts.playbookOverrides[state.playIndex] = choice.playbookId;
+          }
+        }
+      }
       let play = resolvePlay(state, teams, state.possession, opts);
+      if (opts.playbookOverrides && opts.playbookOverrides[play.playIndex]) play.playbookId = opts.playbookOverrides[play.playIndex];
       if (opts.liveCoaching && play.touchdown && opts.coachSide === play.side
           && !(opts.patOverrides && opts.patOverrides[play.playIndex])) {
         // Put the touchdown on the board before the try. The PAT itself still resolves in applyPlay.

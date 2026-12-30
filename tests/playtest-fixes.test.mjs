@@ -48,17 +48,20 @@ check(settle(24, 17, rnd, 0).stayedTied === false, "a decided game was turned in
 check(typeof sandbox.AFAGameDay.createLiveGame === "function", "live game coach API missing");
 const liveHome = { id: "h", name: "Home", abbr: "HOM", primary: "#2244aa", secondary: "#fff", roster: sandbox.AFAGameDay.makeDemoRoster(3, 80) };
 const liveAway = { id: "a", name: "Away", abbr: "AWY", primary: "#aa2222", secondary: "#fff", roster: sandbox.AFAGameDay.makeDemoRoster(4, 78) };
-const live = sandbox.AFAGameDay.createLiveGame(liveHome, liveAway, { seed: 21, coachSide: "home", injuries: false });
-check(live.pending && (live.pending.kind === "fourth" || live.pending.kind === "pat"), "live watch did not pause for a coaching call");
+const live = sandbox.AFAGameDay.createLiveGame(liveHome, liveAway, { seed: 21, coachSide: "home", manualPlayCalling: true, injuries: false });
+check(live.pending && live.pending.kind === "playcall", "live watch did not pause for the first snap's playbook call");
 let liveGuard = 0;
-while (!live.done && liveGuard++ < 90) {
+while (!live.done && liveGuard++ < 600) {
   if (live.pending && live.pending.kind === "fourth") live.decide("punt");
   else if (live.pending && live.pending.kind === "pat") live.decide("kick");
+  else if (live.pending && live.pending.kind === "playcall") {
+    live.decide(live.pending.situation.possession === "home" ? { off: "quick_game" } : { def: "cover3" });
+  }
   else live.advance();
 }
 check(live.done && live.result && live.result.plays.length > 20, "live coached game did not finish");
 const appLive = app;
-check(appLive.includes("data-live-fourth") && appLive.includes("createLiveGame"), "game day does not offer in-game coaching calls");
+check(appLive.includes("data-live-fourth") && appLive.includes("data-live-call") && appLive.includes("createLiveGame"), "game day does not offer in-game coaching and playbook calls");
 check(appLive.includes("btn-watch-pbp") && appLive.includes("Drive summaries"), "game viewer is missing play-by-play or drive summaries");
 check(app.includes("clubRecordLabel") && app.includes("Week ") && app.includes("data-peek-team"), "header record or team peek is missing");
 check(app.includes("keyPlayersFor") && app.includes("Open roster"), "team peek does not list key players");

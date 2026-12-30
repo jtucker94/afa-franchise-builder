@@ -85,7 +85,7 @@
 
   function freshState() {
     return {
-      version: "0.1.59",
+      version: "0.1.60",
       phase: "menu",
       mode: null,
       userTeamId: null,
@@ -278,7 +278,7 @@
     });
     return AFADraft.clashesWithAny(p, owned);
   }
-  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.59";
+  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.60";
   let saveTimer = null;
   let saveQueued = false;
   function save(opts) {
@@ -5734,7 +5734,7 @@
       <div class="panel-h"><strong>AFA map</strong><span class="help">Real cities</span></div>
       <div class="panel-b">
         <div class="usa-map" id="usa-map" role="group" aria-label="Map of the United States with AFA clubs at their real cities">
-          <img class="usa-map-img" src="assets/usa-map.svg?v=073" alt="" aria-hidden="true">
+          <img class="usa-map-img" src="assets/usa-map.svg?v=074" alt="" aria-hidden="true">
           <svg class="usa-map-lines" viewBox="0 0 900 530" preserveAspectRatio="none" aria-hidden="true">${leaders}</svg>
           ${dots}
           ${tags}
@@ -6063,7 +6063,7 @@
   function finishLiveWithStaff() {
     if (!liveWatch) return null;
     let guard = 0;
-    while (liveWatch && !liveWatch.live.done && guard++ < 120) {
+    while (liveWatch && !liveWatch.live.done && guard++ < 600) {
       if (liveWatch.live.pending) liveWatch.live.decide(null);
       else liveWatch.live.advance();
     }
@@ -6096,6 +6096,7 @@
       awayResilience: teamResilience(g.away, rec),
       injuries: true,
       coachSide: coachSideForGame(g),
+      manualPlayCalling: true,
       fourthDefault: g.coachCalls && g.coachCalls.fourthDefault,
       patDefault: g.coachCalls && g.coachCalls.patDefault
     });
@@ -6108,9 +6109,11 @@
 
   function decideLive(choice) {
     if (!liveWatch || !liveWatch.live.pending) { toast("No coaching decision is waiting."); return; }
+    const game = liveWatch.game;
     liveWatch.live.decide(choice);
     if (liveWatch.live.done) finishLiveWatch();
     else syncLiveGameView(liveWatch.game, liveWatch.live);
+    ui.liveCursor = livePlaysFor(game).length;
     renderHub();
   }
 
@@ -6294,6 +6297,8 @@
       } else if (pending && pending.kind === "pat") {
         buttons = `<button class="btn btn-sm btn-primary" data-live-pat="kick" type="button">Kick PAT</button>
           <button class="btn btn-sm" data-live-pat="two" type="button">Try 2</button>`;
+      } else if (pending && pending.kind === "playcall") {
+        buttons = `<span class="help">Choose a play in the on-field playbook.</span>`;
       } else {
         buttons = `<button class="btn btn-sm" data-live-continue type="button">Continue</button>`;
       }
@@ -6301,7 +6306,7 @@
       const opp = liveGame ? (liveGame.home === (state.userTeamId || team.id) ? teamById(liveGame.away) : teamById(liveGame.home)) : null;
       return `<section class="panel coach-calls live-coach"><div class="panel-h"><strong>${opp ? esc(displayName(opp)) : "On the sideline"} · ${liveGame ? ((liveGame.as || 0) + "–" + (liveGame.hs || 0)) : ""}</strong><span class="help">Q${sit.quarter || 1} · Simulated</span></div>
         <div class="panel-b">
-          <p class="help">${esc(label)} · ${pending ? (pending.kind === "pat" ? "Touchdown. Choose the try." : "Fourth down. Choose the call.") : "Game in progress."}</p>
+          <p class="help">${esc(label)} · ${pending ? (pending.kind === "pat" ? "Touchdown. Choose the try." : pending.kind === "playcall" ? "Choose the next offensive or defensive play." : "Fourth down. Choose the call.") : "Game in progress."}</p>
           <div class="btn-row">${buttons}
             <button class="btn btn-sm" data-live-timeout type="button">Timeout</button>
             ${liveCallAllowed("spike", sit) ? `<button class="btn btn-sm" data-live-spike type="button">Spike</button>` : ""}
@@ -6349,6 +6354,8 @@
     const cursor = liveCursorFor(g, plays);
     const shown = AFALiveGame.visiblePlays(plays, cursor);
     const liveSit = liveWatch && liveWatch.game === g && cursor >= plays.length ? liveWatch.live.situation : null;
+    const livePending = liveWatch && liveWatch.game === g && liveWatch.live.pending && liveWatch.live.pending.kind === "playcall"
+      ? liveWatch.live.pending : null;
     const week = (state.schedule || [])[Math.max(0, (state.week || 1) - 1)] || [];
     return AFALiveGame.render({
       game: g,
@@ -6356,6 +6363,8 @@
       away: teamById(g.away),
       plays: shown,
       liveSit: liveSit,
+      pendingCall: livePending,
+      coachSide: coachSideForGame(g),
       records: records(),
       weekGames: week,
       teamById: teamById,
@@ -7297,6 +7306,15 @@
     });
     document.querySelectorAll("[data-live-pat]").forEach((b) => {
       b.onclick = () => decideLive(b.getAttribute("data-live-pat"));
+    });
+    document.querySelectorAll("[data-live-call]").forEach((b) => {
+      b.onclick = () => {
+        const offense = b.getAttribute("data-live-side") === "offense";
+        const choice = {};
+        choice[offense ? "off" : "def"] = b.getAttribute("data-live-call-name");
+        if (offense) choice.playbookId = b.getAttribute("data-live-playbook");
+        decideLive(choice);
+      };
     });
     const liveGo = document.querySelector("[data-live-continue]");
     if (liveGo) liveGo.onclick = () => {
