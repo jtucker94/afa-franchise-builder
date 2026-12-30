@@ -85,7 +85,7 @@
 
   function freshState() {
     return {
-      version: "0.1.60",
+      version: "0.1.61",
       phase: "menu",
       mode: null,
       userTeamId: null,
@@ -278,7 +278,7 @@
     });
     return AFADraft.clashesWithAny(p, owned);
   }
-  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.60";
+  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.61";
   let saveTimer = null;
   let saveQueued = false;
   function save(opts) {
@@ -5734,7 +5734,7 @@
       <div class="panel-h"><strong>AFA map</strong><span class="help">Real cities</span></div>
       <div class="panel-b">
         <div class="usa-map" id="usa-map" role="group" aria-label="Map of the United States with AFA clubs at their real cities">
-          <img class="usa-map-img" src="assets/usa-map.svg?v=074" alt="" aria-hidden="true">
+          <img class="usa-map-img" src="assets/usa-map.svg?v=075" alt="" aria-hidden="true">
           <svg class="usa-map-lines" viewBox="0 0 900 530" preserveAspectRatio="none" aria-hidden="true">${leaders}</svg>
           ${dots}
           ${tags}
