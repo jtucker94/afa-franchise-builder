@@ -5599,39 +5599,54 @@
     const cities = window.AFA_TEAM_CITIES || {};
     const project = window.AFAMapProject;
     if (!project) return [];
+    const view = window.AFA_MAP_VIEW || { width: 900, height: 530 };
     const pins = TEAMS.map((club) => {
       const place = cities[club.id];
       if (!place) return null;
       const pt = project(place.lat, place.lon);
       return { club: club, place: place, x: pt.x, y: pt.y, alaska: !!pt.alaska };
     }).filter(Boolean);
-    for (let iter = 0; iter < 10; iter++) {
-      for (let i = 0; i < pins.length; i++) {
-        for (let j = i + 1; j < pins.length; j++) {
-          if (pins[i].alaska !== pins[j].alaska) continue;
-          const dx = pins[j].x - pins[i].x;
-          const dy = pins[j].y - pins[i].y;
-          const dist = Math.hypot(dx, dy) || 0.01;
-          const min = pins[i].alaska ? 40 : 34;
-          if (dist >= min) continue;
-          const push = (min - dist) / 2;
-          const ux = dx / dist;
-          const uy = dy / dist;
-          pins[i].x -= ux * push;
-          pins[i].y -= uy * push;
-          pins[j].x += ux * push;
-          pins[j].y += uy * push;
-        }
-      }
-    }
+    // Dots stay on the exact projected city. Only the abbreviation tags fan
+    // out, with leader lines back to the dot, so a crowded region stays usable.
+    const labelW = 36;
+    const labelH = 17;
+    const dotW = 8;
+    const dotH = 8;
+    const pad = 8;
+    const offsets = [
+      [0, -18], [28, -15], [28, 15], [0, 18], [-28, -15], [-28, 15],
+      [0, -33], [44, -25], [44, 25], [0, 33], [-44, -25], [-44, 25],
+      [0, -49], [60, -38], [60, 38], [0, 49], [-60, -38], [-60, 38],
+      [0, -67], [78, -52], [78, 52], [0, 67], [-78, -52], [-78, 52],
+      [0, -88], [98, -68], [98, 68], [0, 88], [-98, -68], [-98, 68]
+    ];
+    const overlap = (ax, ay, bx, by, w, h) => {
+      const ox = Math.min(ax + w / 2, bx + w / 2) - Math.max(ax - w / 2, bx - w / 2);
+      const oy = Math.min(ay + h / 2, by + h / 2) - Math.max(ay - h / 2, by - h / 2);
+      return Math.max(0, ox) * Math.max(0, oy);
+    };
     pins.forEach((pin) => {
-      if (pin.alaska) {
-        pin.x = Math.max(62, Math.min(220, pin.x));
-        pin.y = Math.max(448, Math.min(512, pin.y));
-      } else {
-        pin.x = Math.max(28, Math.min(910, pin.x));
-        pin.y = Math.max(28, Math.min(430, pin.y));
-      }
+      pin.near = Math.min(...pins.filter((other) => other !== pin).map((other) => Math.hypot(other.x - pin.x, other.y - pin.y)));
+    });
+    const order = pins.slice().sort((a, b) => (a.near - b.near) || (a.x - b.x));
+    const placed = [];
+    order.forEach((pin) => {
+      let best = null;
+      offsets.forEach((off, idx) => {
+        const lx = pin.x + off[0];
+        const ly = pin.y + off[1];
+        let score = (Math.hypot(off[0], off[1]) / 18) * 2 + idx * 0.02;
+        placed.forEach((other) => { score += overlap(lx, ly, other.x, other.y, labelW, labelH) * 80; });
+        pins.forEach((other) => {
+          if (other === pin) return;
+          score += overlap(lx, ly, other.x, other.y, dotW, dotH) * 120;
+        });
+        if (lx < labelW / 2 + pad || lx > view.width - labelW / 2 - pad || ly < labelH / 2 + pad || ly > view.height - labelH / 2 - pad) score += 10000;
+        if (!best || score < best.score) best = { x: lx, y: ly, score: score };
+      });
+      pin.lx = best.x;
+      pin.ly = best.y;
+      placed.push({ x: pin.lx, y: pin.ly });
     });
     return pins;
   }
@@ -5641,25 +5656,31 @@
     const project = window.AFAMapProject;
     if (!project) return "";
     const rec = records();
-    const pins = layoutMapPins().map((pin) => {
+    const pins = layoutMapPins();
+    const dots = pins.map((pin) => {
       const mine = pin.club.id === (team && team.id);
-      return `<button type="button" class="map-pin${mine ? " mine" : ""}" data-map-team="${pin.club.id}" style="left:${pin.x / 9.4}%;top:${pin.y / 5.4}%;--pin:${pin.club.primary}" title="${esc(displayName(pin.club) + " · " + pin.place.city + ", " + pin.place.state)}"><span>${esc(pin.club.abbr)}</span></button>`;
+      const title = displayName(pin.club) + " · " + pin.place.city + ", " + pin.place.state;
+      return `<button type="button" class="map-pin${mine ? " mine" : ""}" data-map-team="${pin.club.id}" style="left:${pin.x / 9}%;top:${pin.y / 5.3}%;--pin:${pin.club.primary}" title="${esc(title)}" aria-label="${esc(title)}"><span class="map-dot"></span></button>`;
     }).join("");
+    const tags = pins.map((pin) => {
+      const mine = pin.club.id === (team && team.id);
+      const ink = window.AFATheme && AFATheme.inkFor ? AFATheme.inkFor(pin.club.primary) : "#ffffff";
+      return `<button type="button" class="map-tag${mine ? " mine" : ""}" data-map-team="${pin.club.id}" tabindex="-1" aria-hidden="true" style="left:${pin.lx / 9}%;top:${pin.ly / 5.3}%;--pin:${pin.club.primary};--ink:${ink}">${esc(pin.club.abbr)}</button>`;
+    }).join("");
+    const leaders = pins.map((pin) => `<line x1="${pin.x.toFixed(1)}" y1="${pin.y.toFixed(1)}" x2="${pin.lx.toFixed(1)}" y2="${pin.ly.toFixed(1)}"/>`).join("");
     const selected = cities[team.id] || {};
     const row = rec[team.id] || { w: 0, l: 0, t: 0 };
     return `<section class="panel home-map" id="home-map">
       <div class="panel-h"><strong>AFA map</strong><span class="help">Real cities</span></div>
       <div class="panel-b">
-        <div class="usa-map" id="usa-map" role="img" aria-label="Map of AFA clubs at their real cities">
-          <svg viewBox="0 0 940 540" aria-hidden="true">
-            <path class="usa-land" d="M78 168 L118 92 L210 78 L318 86 L430 74 L548 92 L668 86 L792 118 L868 168 L892 230 L860 292 L812 338 L760 372 L690 404 L612 392 L548 418 L470 430 L392 412 L318 388 L248 402 L176 372 L118 318 L86 250 Z"/>
-            <rect class="usa-alaska" x="48" y="418" width="190" height="108" rx="10"/>
-            <text x="58" y="438" class="usa-label">Alaska</text>
-          </svg>
-          ${pins}
+        <div class="usa-map" id="usa-map" role="group" aria-label="Map of the United States with AFA clubs at their real cities">
+          <img class="usa-map-img" src="assets/usa-map.svg?v=072" alt="" aria-hidden="true">
+          <svg class="usa-map-lines" viewBox="0 0 900 530" preserveAspectRatio="none" aria-hidden="true">${leaders}</svg>
+          ${dots}
+          ${tags}
         </div>
         <p>${esc(displayName(team))} · ${esc(selected.city || team.city)}, ${esc(selected.state || "")} · ${row.w}–${row.l}${row.t ? "–" + row.t : ""}</p>
-        <p class="help">Pins mark each club's real city. Nearby pins shift a little so they stay tappable. Open a pin or a city row for that club's roster and team page. Records are simulated AFA results.</p>
+        <p class="help">Dots mark each club's exact city on the Albers USA map. Labels fan out to stay readable; open a dot or a city row for that club's roster and team page. Records are simulated AFA results.</p>
         <ul class="map-city-list">${TEAMS.map((club) => {
           const place = cities[club.id] || {};
           const recRow = rec[club.id] || { w: 0, l: 0, t: 0 };
@@ -7112,11 +7133,6 @@
     document.querySelectorAll("[data-map-team]").forEach((b) => {
       b.onclick = (ev) => {
         ev.stopPropagation();
-        const map = $("usa-map");
-        if (map && ev && Number.isFinite(ev.clientX)) {
-          map.onclick(ev);
-          return;
-        }
         openMapTeam(b.getAttribute("data-map-team"));
       };
     });
