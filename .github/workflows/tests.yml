@@ -21,6 +21,8 @@ jobs:
         run: node tests/sideline.test.mjs
       - name: Playtest fixes
         run: node tests/playtest-fixes.test.mjs
+      - name: USA map
+        run: node tests/usa-map.test.mjs
       - name: News schedule
         run: node tests/news-and-schedule.test.mjs
       - name: Players and leagues
