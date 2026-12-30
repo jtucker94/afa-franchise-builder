@@ -19,7 +19,7 @@
     homeEdgeMax: 3.0      // AFAStadiums.CAPS.hfaMax
   };
   /* Scale INT/fumble rates so league TO/team ≈ TARGETS.toPerTeam (was ~0.81; target 1.3). */
-  const TURNOVER_SCALE = 1.52;
+  const TURNOVER_SCALE = 1.36;
   /* v0.1.47: keep star volume near NFL norms while landing league scoring near 22–23 PPG. */
   const SCORING_BIAS = 1.05;
   const CAPS = {
@@ -52,6 +52,10 @@
     return mulberry32(hashSeed(seed));
   }
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const sanitizeResilience = (v) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? clamp(n, 0, 0.08) : 0;
+  };
   const pick = (rng, arr) => arr[Math.floor(rng() * arr.length)];
   const gauss = (rng) => (rng() + rng() + rng() - 1.5) * 1.15;
 
@@ -70,7 +74,7 @@
       openingScript: ["outside_zone", "quick_game", "play_action", "power", "slant_flat", "screen"],
       thirdAndShort: ["power", "qb_sneak", "slant_flat", "fade"],
       thirdAndLong: ["shotgun_spread", "crossers", "screen", "draw"],
-      redZone: ["power", "fade", "slant_flat", "boot"],
+      redZone: ["power", "fade", "slant_flat", "boot", "outside_zone"],
       twoMinute: ["quick_game", "sideline", "spike", "hail_mary"],
       fourthDown: { goRate: 0.18, short: "power", medium: "slant_flat", long: "shotgun_spread" },
       blitzPackages: ["edge_storm", "sim_lb", "zero_blitz"],
@@ -309,14 +313,19 @@
     if (sit.openingIdx != null && sit.openingIdx < (plan.openingScript || []).length) {
       return plan.openingScript[sit.openingIdx];
     }
-    const passRate = clamp(
-      (phil.offense.runPass * 0.6 + (coachTend && coachTend.passRate != null ? coachTend.passRate : 0.57) * 0.4)
-        + (sit.down === 3 && sit.distance >= 5 ? 0.15 : 0)
-        + (sit.twoMinute ? 0.2 : 0)
-        - (sit.shortYardage ? 0.25 : 0)
-        + (phil.offense.aggressiveness - 0.5) * 0.08,
-      0.28, 0.85
-    );
+    const scoreDiff = sit.scoreDiff != null ? sit.scoreDiff : 0;
+    let passRate = (phil.offense.runPass * 0.6 + (coachTend && coachTend.passRate != null ? coachTend.passRate : 0.57) * 0.4)
+      + (sit.down === 3 && sit.distance >= 5 ? 0.15 : 0)
+      - (sit.shortYardage ? 0.25 : 0)
+      + (phil.offense.aggressiveness - 0.5) * 0.08;
+    if (sit.twoMinute) {
+      // Two-minute football is score-aware: trailing teams throw to stop the clock,
+      // leading teams keep it on the ground instead of throwing away a win.
+      if (scoreDiff < 0) passRate += 0.18;
+      else if (scoreDiff === 0) passRate += 0.08;
+      else passRate -= (sit.clock <= 90 ? 0.30 : 0.12);
+    }
+    passRate = clamp(passRate, 0.28, 0.85);
     let pool;
     if (sit.down === 4) {
       return sit.distance <= 2 ? (plan.fourthDown.short || "power")
@@ -324,7 +333,15 @@
         : (plan.fourthDown.long || "shotgun_spread");
     }
     if (sit.redZone) pool = plan.redZone;
-    else if (sit.twoMinute) pool = plan.twoMinute;
+    else if (sit.twoMinute) {
+      const clock = sit.clock;
+      const urgency = scoreDiff < 0 || scoreDiff === 0;
+      // Spike only to stop the clock late in a half, and only before third down.
+      if (urgency && sit.down <= 2 && clock <= 18 && sit.distance >= 4 && rng() < 0.08) return "spike";
+      // Hail Mary is a last-resort shot, not a base two-minute call.
+      if (urgency && clock <= 10 && sit.yardline < 80) return rng() < 0.5 ? "hail_mary" : "fade";
+      pool = ["quick_game", "sideline", "fade", "outside_zone", "draw"];
+    }
     else if (sit.down === 3 && sit.distance <= 2) pool = plan.thirdAndShort;
     else if (sit.down === 3 && sit.distance >= 7) pool = plan.thirdAndLong;
     else pool = null;
@@ -334,7 +351,7 @@
       const wantPass = rng() < passRate;
       const filtered = pool.filter((c) => {
         const f = CALL_FAMILIES[c];
-        if (!f || f.kind === "clock") return true;
+        if (!f || f.kind === "clock") return false;
         return wantPass ? f.kind === "pass" : f.kind === "run";
       });
       return pick(rng, filtered.length ? filtered : pool);
@@ -371,7 +388,8 @@
     if (sit.distance <= 1) rate += 0.25;
     else if (sit.distance <= 3) rate += 0.1;
     else if (sit.distance >= 8) rate -= 0.15;
-    if (sit.yardline >= 70) rate += 0.15; // opp territory / FG range decisions handled by caller
+    if (sit.yardline >= 70) rate += 0.06; // opp territory; most 4th downs still take the points
+    if (sit.yardline >= 85) rate += 0.22; // red-zone trips are worth finishing with seven
     if (sit.yardline >= 95) rate += 0.2;
     if (scoreDiff < -8 && sit.twoMinute) rate += 0.35;
     if (scoreDiff > 8 && sit.quarter >= 4) rate -= 0.25;
@@ -383,6 +401,8 @@
     const rng = state.rng;
     const off = teams[side];
     const def = teams[side === "home" ? "away" : "home"];
+    const scoreOff = side === "home" ? state.homeScore : state.awayScore;
+    const scoreDef = side === "home" ? state.awayScore : state.homeScore;
     const sit = {
       down: state.down,
       distance: state.distance,
@@ -393,14 +413,13 @@
       shortYardage: state.distance <= 2,
       twoMinute: (state.quarter === 2 || state.quarter === 4) && state.clock <= 120,
       openingIdx: state.openingPlay,
-      spike: false
+      spike: false,
+      scoreDiff: scoreOff - scoreDef
     };
-    const scoreOff = side === "home" ? state.homeScore : state.awayScore;
-    const scoreDef = side === "home" ? state.awayScore : state.homeScore;
 
     // 4th down decision
     if (state.down === 4) {
-      const fgRange = state.yardline >= 60 && state.weather.wind < 15; // rough
+    const fgRange = state.yardline >= 58 && state.weather.wind < 15; // ~57-yard max in normal wind
       const forced = (opts.fourthOverrides && opts.fourthOverrides[state.playIndex])
         || (opts.coachSide === side ? opts.fourthDefault : null);
       let go = goForIt({
@@ -411,7 +430,7 @@
       if (forced === "punt") return resolvePunt(state, teams, side);
       if (forced === "fg") return resolveFieldGoal(state, teams, side);
       if (!go) {
-        if (fgRange && state.yardline >= 65) return resolveFieldGoal(state, teams, side);
+        if (fgRange) return resolveFieldGoal(state, teams, side);
         return resolvePunt(state, teams, side);
       }
     }
@@ -482,6 +501,16 @@
     const fatigue = 1 - (state.quarter >= 4 ? 0.04 : 0) - (tempo > 0.7 ? state.drivePlays * 0.004 : state.drivePlays * 0.002);
     const olEff = ol * clamp(fatigue, 0.88, 1);
     const frontEff = front * clamp(fatigue + 0.02, 0.88, 1.02);
+    // Centered edges: 0 = league-average matchup in this game, positive = offense wins.
+    // Soft caps keep a modest talent gap from turning into a hopeless mismatch:
+    // NFL rosters are close enough that a 5% OVR edge should not guarantee 0-17.
+    const softEdge = (v, cap) => cap * Math.tanh(v / cap);
+    const olEdge = softEdge((olEff - frontEff) - state.balance.olFront, 3.0);
+    const frontEdge = -olEdge;
+    const skillEdge = softEdge((skill - cov) - state.balance.skillCov, 3.5);
+    const qbEdge = softEdge((qb - cov) - state.balance.qbCov, 3.5);
+    const hfa = clamp((noise && noise.hfaPoints != null ? noise.hfaPoints : 1.8) * 0.0036, 0, 0.04);
+    const hfaEdge = (side === "home" ? 1 : -1) * hfa;
 
     // Weather
     const wx = state.weather;
@@ -491,24 +520,35 @@
     let kind, yards = 0, complete = false, sack = false, interception = false, fumble = false;
     let touchdown = false, participants = {}, label = "";
 
-    const successBase = 0.5 + (olEff - frontEff) / 95 + (skill - cov) / 110 + rps
+    const fourthAdj = state.down === 4 ? 0.20 : 0;
+    const thirdAdj = state.down === 3 ? 0.055 : 0;
+    const scoreDiff = scoreOff - scoreDef;
+    // Fourth-quarter urgency: trailing teams play faster and sharper, which keeps
+    // games within one score without scripting a winner.
+    const deficit = Math.max(0, -scoreDiff);
+    const comeback = state.quarter >= 4 ? clamp(deficit * 0.008, 0, 0.055) : 0;
+    const resilience = state.resilience ? (state.resilience[side] || 0) : 0;
+    const successBase = 0.5 + olEdge / 95 + skillEdge / 110 + rps
       + (off.phil.offense.aggressiveness - def.phil.defense.aggressiveness) * 0.03
       + (state.momentum - 50) * 0.0016 * (side === "home" ? 1 : -1)
       + (fatigue - 1) * 0.35
-      + (sch - 1) * 0.18;
-    const success = clamp(successBase + (state.yardline >= 80 ? 0.03 : 0) + gauss(rng) * 0.08, 0.08, 0.92);
+      + (sch - 1) * 0.18
+      + hfaEdge - fourthAdj - thirdAdj + comeback + resilience;
+    const success = clamp(successBase + (state.yardline >= 80 ? 0.36 : 0) + gauss(rng) * 0.08, 0.08, 0.92);
 
     if (fam.kind === "run") {
       kind = "run";
       const carrier = pickBallCarrier(off, rng);
-      const ypcExp = (3.85 + (olEff - frontEff) / 42 + (ovrOf(carrier) - 75) / 48) * SCORING_BIAS
-        + chemistryMult(chemOff, "ol") - 1 + rps * 2.4;
-      const expl = clamp(0.045 + (off.phil.offense.risk * 0.04) + (success - 0.5) * 0.08, 0.015, 0.14);
+      let ypcExp = (3.55 + olEdge / 42 + (ovrOf(carrier) - 80) / 48) * SCORING_BIAS
+        + chemistryMult(chemOff, "ol") - 1 + rps * 2.4 + hfaEdge * 3;
+      if (state.down === 4) ypcExp -= 1.3; // defense sells out on short-yardage conversion tries
+      const expl = clamp(0.038 + (off.phil.offense.risk * 0.04) + (success - 0.5) * 0.08, 0.015, 0.14);
       let roll = rng();
-      if (roll < 0.09 * (frontEff / olEff)) {
+      const tflP = clamp(0.075 * (1 + frontEdge / 55) + (state.down === 4 ? 0.08 : 0), 0.03, 0.22);
+      if (roll < tflP) {
         yards = -Math.round(1 + rng() * 3);
         participants.tfl = pickDef(def, rng, ["DE", "DT", "LB"]);
-      } else if (roll < 0.09 * (frontEff / olEff) + expl) {
+      } else if (roll < tflP + expl) {
         yards = Math.round(11 + rng() * 22 + success * 10);
       } else {
         yards = Math.round(clamp(ypcExp + gauss(rng) * 2.1, -2, 14));
@@ -525,8 +565,8 @@
     } else {
       // pass
       kind = "pass";
-      const pressure = clamp(0.2 + (frontEff - olEff) / 80 + (CALL_FAMILIES[defCall].blitz || 0) * 0.25, 0.05, 0.65);
-      if (rng() < pressure * 0.18) {
+      const pressure = clamp(0.29 + frontEdge / 80 + (CALL_FAMILIES[defCall].blitz || 0) * 0.22 - hfaEdge * 0.8 + (state.down === 4 ? 0.09 : 0), 0.08, 0.62);
+      if (rng() < pressure * 0.17) {
         // sack
         sack = true;
         yards = -Math.round(4 + rng() * 8);
@@ -543,11 +583,11 @@
         const depth = fam.depth || "medium";
         const depthMul = depth === "screen" ? 0.7 : depth === "short" ? 0.95 : depth === "medium" ? 1.05 : 1.15 * deepWx;
         const cmpExp = clamp(
-          0.662 + (qb - cov) / 92 + (chemistryMult(chemOff, "qbWr") - 1) * 0.5
+          0.628 + qbEdge / 92 + (chemistryMult(chemOff, "qbWr") - 1) * 0.5
             + (depth === "deep" ? -0.18 : depth === "short" ? 0.1 : depth === "screen" ? 0.12 : 0)
-            + rps * 0.35
+            + rps * 0.35 + hfaEdge * 0.5
             - (visiting && noise ? (1 - (noise.qbPreSnapAdjust || 1)) * 0.15 : 0)
-            - (botched ? 0.04 : 0),
+            - (botched ? 0.04 : 0) - (state.down === 4 ? 0.10 : 0) - (state.down === 3 ? 0.035 : 0) + comeback * 0.6 + resilience * 0.6,
           0.35, 0.82
         );
         complete = rng() < cmpExp;
@@ -558,7 +598,7 @@
           yards = 0;
           // INT
           const intP = clamp((0.016 + off.phil.offense.risk * 0.018 + (depth === "deep" ? 0.02 : 0)
-            - (qb - 75) / 420 + (cov - 75) / 480) * TURNOVER_SCALE, 0.012, 0.085);
+            - qbEdge / 420 - skillEdge / 900) * TURNOVER_SCALE, 0.012, 0.085);
           if (rng() < intP) {
             interception = true;
             participants.interceptor = pickDef(def, rng, ["CB", "S", "LB"]);
@@ -568,8 +608,13 @@
             label = "Incomplete";
           }
         } else {
-          const mean = depth === "screen" ? 5.4 : depth === "short" ? 6.6 : depth === "medium" ? 10.4 : 18.5;
-          yards = Math.round(clamp((mean * depthMul + gauss(rng) * (depth === "deep" ? 7 : 3.1) + (success - 0.5) * 5) * SCORING_BIAS, 0, 62));
+          const mean = depth === "screen" ? 5.0 : depth === "short" ? 6.5 : depth === "medium" ? 10.4 : 18.8;
+          // YAC breakaway: a handful of completions turn into chunk plays. This
+          // supplies the explosive pass offense that modern NFL defenses allow
+          // while keeping base completion yardage in check.
+          const explP = clamp(0.075 + skillEdge / 700 + (success - 0.5) * 0.08 + (depth === "deep" ? 0.025 : 0), 0.015, 0.09);
+          const explBonus = rng() < explP ? Math.round(8 + rng() * 18 + success * 6) : 0;
+          yards = Math.round(clamp((mean * depthMul + explBonus + gauss(rng) * (depth === "deep" ? 7 : 3.1) + (success - 0.5) * 5) * SCORING_BIAS, 0, 75));
           participants.receiver = target;
           participants.tackler = pickDef(def, rng, ["CB", "S", "LB", "DE"]);
           label = (target ? target.name.split(" ").pop() : "WR") + " catch";
@@ -652,7 +697,8 @@
     const dist = (100 - state.yardline) + 17; // ball at yardline, hold + endzone
     const kOvr = ovrOf(k);
     const wx = state.weather;
-    const makeP = clamp(0.95 - Math.max(0, dist - 30) * 0.012 - wx.wind * 0.008 - wx.rain * 0.08
+    const makeP = clamp(1.06 - Math.max(0, dist - 32) * 0.0095 - Math.max(0, dist - 50) * 0.017
+      - wx.wind * 0.006 - wx.rain * 0.07
       + (kOvr - 75) * 0.004 + (chemistryMult(off.chem, "specialTeams") - 1) * 0.3, 0.15, 0.98);
     const made = rng() < makeP;
     return finalizePlay(state, {
@@ -711,8 +757,9 @@
         || play.kind === "penalty" || play.spike || play.kind === "clock"
         || play.interception || play.touchdown || play.fg || play.punt || play.kickoff
         || play.outOfBounds;
-      if (stoppage || twoMin) baseBurn = 5 + Math.round(state.rng() * 4);
-      else baseBurn = 34 + Math.round(state.rng() * 10); // run/complete in bounds
+      if (stoppage) baseBurn = 5 + Math.round(state.rng() * 4);
+      else if (twoMin) baseBurn = 27 + Math.round(state.rng() * 8); // hurry-up, in bounds
+      else baseBurn = 36 + Math.round(state.rng() * 10); // run/complete in bounds
     }
     // tempo: hurry-up shaves interval when clock is running
     const burn = Math.max(3, Math.round(baseBurn * 0.94 * (baseBurn >= 20 ? (1.05 - tempo * 0.25) : 1) / Math.sqrt(SCORING_BIAS)));
@@ -899,7 +946,8 @@
       state.down = 1; state.distance = 10;
       state.driveId++;
       state.drivePlays = 0;
-      state.openingPlay = 0;
+      // The opening script belongs to the start of a half, not every scoring drive.
+      state.openingPlay = 99;
       state.clock = Math.max(0, state.clock - (ko._clockBurn || 5));
       ko.clockAfter = state.clock;
       ko.homeScore = state.homeScore;
@@ -980,6 +1028,30 @@
   }
 
   /* ---- Team packaging ---- */
+  /* Position groups are rated on their own scales in the player pool (OL ~70-77,
+     skill/defense ~90+). Compare each game's units after centering the two teams'
+     matchups so raw position scale never makes every offense look broken. */
+  function rawUnits(team) {
+    const chem = team.chem || defaultChemistry();
+    const dc = team.dc || depthChart(team.roster);
+    return {
+      ol: unitOvr(team.roster, ["OT", "OG", "C"], 5) * chemistryMult(chem, "ol"),
+      skill: unitOvr(team.roster, ["RB", "WR", "TE"], 5),
+      qb: ovrOf(dc.qb) * chemistryMult(chem, "qbWr"),
+      front: unitOvr(team.roster, ["DE", "DT", "LB"], 5) * chemistryMult(chem, "frontSeven"),
+      cov: unitOvr(team.roster, ["CB", "S", "LB"], 5) * chemistryMult(chem, "secondary")
+    };
+  }
+
+  function gameBalance(home, away) {
+    const mid = (a, b) => (a + b) / 2;
+    return {
+      olFront: mid(home.units.ol - away.units.front, away.units.ol - home.units.front),
+      skillCov: mid(home.units.skill - away.units.cov, away.units.skill - home.units.cov),
+      qbCov: mid(home.units.qb - away.units.cov, away.units.qb - home.units.cov)
+    };
+  }
+
   function packageTeam(input, rng) {
     const roster = (input.roster || []).slice();
     const phil = Object.assign(defaultPhilosophy(), input.philosophy || {});
@@ -1004,7 +1076,7 @@
     const dc = depthChart(roster);
     const stats = {};
     roster.forEach((p) => { if (p && p.id) stats[p.id] = emptyStatLine(p); });
-    return {
+    const team = {
       id: input.id || "team",
       name: input.name || "Team",
       abbr: input.abbr || (input.name || "TM").slice(0, 3).toUpperCase(),
@@ -1012,8 +1084,12 @@
       secondary: input.secondary || "#ffffff",
       roster, phil, chem, plan, coach, coachTend, dc, stats,
       _rng: rng,
-      power: unitOvr(roster, ["QB", "WR", "RB", "OT", "DE", "CB"], 11)
+      power: input.power != null && Number.isFinite(Number(input.power))
+        ? Number(input.power)
+        : unitOvr(roster, ["QB", "WR", "RB", "OT", "DE", "CB"], 11)
     };
+    team.units = rawUnits(team);
+    return team;
   }
 
   /* ---- Main simulateGame ---- */
@@ -1121,7 +1197,7 @@
 
     // Stadium / noise
     let stadiumObj = opts.stadiumState || opts.stadium || null;
-    let gd = null, noise = { falseStartProb: 0.01, delayOfGameProb: 0.003, botchedAudibleProb: 0, qbPreSnapAdjust: 1, hfaPoints: 1.2, db: 105, index: 0.2 };
+    let gd = null, noise = { falseStartProb: 0.01, delayOfGameProb: 0.003, botchedAudibleProb: 0, qbPreSnapAdjust: 1, hfaPoints: 1.8, db: 105, index: 0.2 };
     let attendance = null;
     if (root.AFAStadiums && stadiumObj && root.AFAStadiums.gameDay) {
       try {
@@ -1156,13 +1232,21 @@
       driveId: 1, drivePlays: 0, openingPlay: 0,
       playIndex: 0, plays: [],
       momentum: 50, wp: pregameWP, pregameWP,
+      balance: gameBalance(home, away),
       weather, noise, stadiumObj, attendance,
       homeWinPct: opts.homeWinPct != null ? opts.homeWinPct : 0.5,
       stakes: opts.stakes != null ? opts.stakes : 0.5,
       rival: !!opts.rival,
       pendingKickoff: null, changeOfPossession: false,
       timeoutsHome: 3, timeoutsAway: 3,
-      coachOpts: opts
+      coachOpts: opts,
+      // Small pride/resilience boost for teams that have gone winless deep into
+      // the season. It keeps a bad year from snowballing into 0-17 without
+      // scripting wins: the boost is small and never guarantees a result.
+      resilience: {
+        home: sanitizeResilience(opts.homeResilience),
+        away: sanitizeResilience(opts.awayResilience)
+      }
     };
 
     // Opening kickoff

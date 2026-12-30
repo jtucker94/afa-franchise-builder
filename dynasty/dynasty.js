@@ -74,11 +74,18 @@
     const f = JSON.parse(JSON.stringify(fr)); const g = (ctx.wins + ctx.losses + (ctx.ties || 0)) || 1;
     const winPct = (ctx.wins + 0.5 * (ctx.ties || 0)) / g;
     const prev = f.history.length ? f.history[f.history.length - 1].winPct : null;
-    const events = [];
+    let events = [];
     let coach = ctx.coach, coachStatus = "none";
     if (coach && C) {
       const res = C.evolveSeason(coach, { winPct, prevWinPct: prev, playoff: ctx.playoff, roster: ctx.roster, rosterRank: ctx.rosterRank, marketPressure: ctx.marketPressure ?? (f.marketSize - 1), seed: ctx.seed });
       coach = res.coach; coachStatus = res.status; events.push(...res.events);
+      // The user's chosen head coach is never auto-fired or retired behind
+      // their back. Only the explicit Fire head coach action removes him.
+      if (ctx.protectCoach && (coachStatus === "fired" || coachStatus === "retired")) {
+        coachStatus = "stays";
+        events = events.filter((e) => e.type !== "fired" && e.type !== "retired");
+        events.push({ type: "retained", text: (coach && coach.name ? coach.name : "Head coach") + " retained by the front office" });
+      }
     }
     const aged = ageRoster(ctx.roster || [], coach ? coach.skills.development : 75, (ctx.seed || 1) ^ 0x9e37);
     if (aged.retired.length) events.push({ type: "retire", text: aged.retired.length + " players retired" + (aged.retired[0] ? " (incl. " + aged.retired.sort((a, b) => b.ovr - a.ovr)[0].name + ")" : "") });

@@ -1274,16 +1274,16 @@
     state.phase = "coaches";
     save();
     showScreen("coaches");
-    if (state.mode === "single" && state.userTeamId) {
-      if (!ui.selectedTeam || (state.coachAssign[ui.selectedTeam] && !state.coachAssign[state.userTeamId])) {
-        if (!state.coachAssign[state.userTeamId]) ui.selectedTeam = state.userTeamId;
-      }
-      if (!ui.selectedTeam && !state.coachAssign[state.userTeamId]) ui.selectedTeam = state.userTeamId;
-    }
     const hired = assignedCount();
     const openRaw = openTeams();
     const single = state.mode === "single" && state.userTeamId;
     const userHired = single && !!state.coachAssign[state.userTeamId];
+    // In single-player mode the user's own desk is always the active target
+    // until that hire is made. A stale selectedTeam must never send the coach
+    // they picked (e.g. Sean McVay) to a different club.
+    if (single && !userHired) {
+      ui.selectedTeam = state.userTeamId;
+    }
     // Put the player's club first so the "do this now" desk is never buried under the other 31
     const open = openRaw.slice().sort((a, b) => {
       if (!single) return 0;
@@ -1356,7 +1356,12 @@
         strip.querySelectorAll(".hired-chip").forEach((el, i) => {
           el.onclick = () => {
             const tid = pairs[i].team.id;
+            if (single && tid === state.userTeamId) {
+              const cur = pairs[i].coach;
+              if (typeof window.confirm === "function" && !window.confirm("Release " + (cur ? cur.name : "your head coach") + " from " + displayName(pairs[i].team) + "?")) return;
+            }
             delete state.coachAssign[tid];
+            if (state.dynasty && state.dynasty.coaches) delete state.dynasty.coaches[tid];
             ui.selectedTeam = tid;
             ui.selectedCoach = null;
             save();
@@ -1393,9 +1398,15 @@
     }).join("") || `<p class="help" role="status">Every club has a head coach. The AFA Draft opens automatically.</p>`;
     grid.querySelectorAll("[data-team]").forEach((el) => {
       const activate = () => {
-        ui.selectedTeam = el.getAttribute("data-team");
-        if (ui.selectedCoach) tryAssign();
-        else renderCoaches();
+        const tid = el.getAttribute("data-team");
+        if (single && !userHired && tid !== state.userTeamId) {
+          toast("Hire your own club first — your desk is highlighted.");
+          ui.selectedTeam = state.userTeamId;
+          renderCoaches();
+          return;
+        }
+        ui.selectedTeam = tid;
+        renderCoaches();
       };
       el.onclick = activate;
       el.onkeydown = (ev) => {
@@ -1421,8 +1432,9 @@
       el.onclick = (ev) => {
         if (ev.target.closest("[data-hire]")) return;
         ui.selectedCoach = el.getAttribute("data-coach");
-        if (ui.selectedTeam) tryAssign();
-        else renderCoaches();
+        // Selecting a coach only highlights him. Hiring happens from the
+        // explicit Hire button so a click can never send him to a stale desk.
+        renderCoaches();
       };
     });
     list.querySelectorAll("[data-hire]").forEach((el) => {
@@ -1455,13 +1467,15 @@
         sim.setAttribute("data-mode", "next");
         sim.setAttribute("aria-label", "All coaches hired. Go to the AFA Draft");
       } else if (single) {
-        sim.textContent = othersOpen ? "Simulate the other 31" : "Simulate";
+        sim.textContent = !userHired ? "Hire your coach first" : (othersOpen ? "Simulate the other 31" : "Simulate");
         sim.classList.remove("next");
         sim.setAttribute("data-mode", "sim");
         if (!othersOpen && !state.coachAssign[state.userTeamId]) sim.textContent = "Simulate";
-        sim.setAttribute("aria-label", othersOpen
-          ? "Simulate: auto-hire head coaches for the other " + othersOpen + " open clubs"
-          : "Simulate remaining coach hires");
+        sim.setAttribute("aria-label", !userHired
+          ? "Hire your head coach first, then simulate the other clubs"
+          : othersOpen
+            ? "Simulate: auto-hire head coaches for the other " + othersOpen + " open clubs"
+            : "Simulate remaining coach hires");
       } else {
         sim.textContent = "Simulate";
         sim.classList.remove("next");
@@ -1483,13 +1497,31 @@
       lockCoaches();
       return;
     }
+    if (state.mode === "single" && state.userTeamId && !state.coachAssign[state.userTeamId]) {
+      ui.selectedTeam = state.userTeamId;
+      toast("Hire your head coach first — then simulate the other 31.");
+      renderCoaches();
+      return;
+    }
     simulateCoaches();
   }
 
   function tryAssign() {
     if (!ui.selectedTeam || !ui.selectedCoach) return;
+    if (state.mode === "single" && state.userTeamId) {
+      if (!state.coachAssign[state.userTeamId]) {
+        ui.selectedTeam = state.userTeamId;
+      } else if (ui.selectedTeam === state.userTeamId) {
+        toast("Your head coach is already set. Fire him from the Dynasty tab to open a search.");
+        return;
+      }
+    }
     const hiredTeam = ui.selectedTeam;
     const already = Object.entries(state.coachAssign).find(([, cid]) => cid === ui.selectedCoach);
+    if (already && state.mode === "single" && already[0] === state.userTeamId && hiredTeam !== state.userTeamId) {
+      toast("Your head coach is under contract. Fire him first to make a change.");
+      return;
+    }
     if (already && already[0] !== ui.selectedTeam) delete state.coachAssign[already[0]];
     state.coachAssign[ui.selectedTeam] = ui.selectedCoach;
     syncCoachToDynasty(ui.selectedTeam, ui.selectedCoach);
@@ -1517,6 +1549,10 @@
     if (!entries.length) { toast("Nothing to undo yet."); return; }
     let tid = ui.selectedTeam && state.coachAssign[ui.selectedTeam] ? ui.selectedTeam : null;
     if (!tid) tid = entries[entries.length - 1][0];
+    if (state.mode === "single" && tid === state.userTeamId) {
+      toast("Your head coach is locked in. Use Fire head coach in the Dynasty tab to make a change.");
+      return;
+    }
     const c = coachById(state.coachAssign[tid]);
     delete state.coachAssign[tid];
     if (state.dynasty && state.dynasty.coaches) delete state.dynasty.coaches[tid];
@@ -1528,12 +1564,20 @@
   }
 
   function simulateCoaches() {
+    if (state.mode === "single" && state.userTeamId && !state.coachAssign[state.userTeamId]) {
+      ui.selectedTeam = state.userTeamId;
+      toast("Hire your head coach first — then simulate the other 31.");
+      renderCoaches();
+      return;
+    }
     autoCoaches();
   }
 
   function assistCoach() {
     // Never overwrite an existing hire (fixes HC lock vs dynasty card drift)
-    if (!ui.selectedTeam || state.coachAssign[ui.selectedTeam]) {
+    if (state.mode === "single" && state.userTeamId && !state.coachAssign[state.userTeamId]) {
+      ui.selectedTeam = state.userTeamId;
+    } else if (!ui.selectedTeam || state.coachAssign[ui.selectedTeam]) {
       const open = TEAMS.find((t) => !state.coachAssign[t.id]);
       if (!open) { toast("Every sideline already has a head coach."); return; }
       ui.selectedTeam = open.id;
@@ -2836,6 +2880,7 @@
         year, wins: r.w, losses: r.l, ties: r.t,
         playoff: playoffResult(t.id),
         roster, coach: dynCoach(t.id),
+        protectCoach: t.id === state.userTeamId,
         seed: hashStr(t.id + ":" + year)
       });
       state.dynasty.teams[t.id] = out.franchise;
@@ -2868,6 +2913,7 @@
         }
         if (t.id === state.userTeamId) {
           delete state.coachAssign[t.id];
+          if (state.dynasty && state.dynasty.coaches) delete state.dynasty.coaches[t.id];
           toast("Your head coach is gone. Hire a replacement from the carousel.");
           return;
         }
@@ -4298,6 +4344,18 @@
     } catch (e) {}
   }
 
+  // Winless teams get a small pride/resilience boost late in the year so a
+  // bad season does not snowball into an unrealistic 0-17. This applies to
+  // every team, not just the user, and never guarantees a win.
+  function teamResilience(teamId, rec) {
+    const r = (rec && rec[teamId]) || { w: 0, l: 0, t: 0 };
+    const games = r.w + r.l + r.t;
+    if (games < 5) return 0;
+    if (r.w === 0) return Math.min(0.075, (games - 4) * 0.012);
+    if (r.w === 1 && games >= 9) return Math.min(0.035, (games - 8) * 0.006);
+    return 0;
+  }
+
   function simGame(g, opts) {
     opts = opts || {};
     ensureStadiums();
@@ -4325,6 +4383,8 @@
         rival: teamById(g.home).division === teamById(g.away).division,
         stakes: isPlayoff ? 0.85 : Math.min(1, state.week / SEASON_WEEKS),
         homeWinPct: gp ? (hr.w + hr.t / 2) / gp : 0.5,
+        homeResilience: teamResilience(g.home, rec),
+        awayResilience: teamResilience(g.away, rec),
         injuries: opts.injuries != null ? opts.injuries : true,
         timeline: wantTimeline && leagueMath().simSpeed < 2,
         playoff: isPlayoff,
@@ -5674,7 +5734,7 @@
       <div class="panel-h"><strong>AFA map</strong><span class="help">Real cities</span></div>
       <div class="panel-b">
         <div class="usa-map" id="usa-map" role="group" aria-label="Map of the United States with AFA clubs at their real cities">
-          <img class="usa-map-img" src="assets/usa-map.svg?v=072" alt="" aria-hidden="true">
+          <img class="usa-map-img" src="assets/usa-map.svg?v=073" alt="" aria-hidden="true">
           <svg class="usa-map-lines" viewBox="0 0 900 530" preserveAspectRatio="none" aria-hidden="true">${leaders}</svg>
           ${dots}
           ${tags}
@@ -5926,15 +5986,20 @@
     const avail = (window.AFACoaches && AFACoaches.availableCoaches)
       ? AFACoaches.availableCoaches(employed, state.coachPool || []).slice(0, 8)
       : (state.coachPool || []).slice(0, 8);
+    const isUserTeam = team.id === state.userTeamId;
+    const hasCoach = isUserTeam && !!coach;
+    const fireAction = hasCoach
+      ? `<div style="margin-top:8px"><button class="btn btn-sm" data-fire-coach="1" type="button">Fire head coach</button> <span class="help">Opens the interview board.</span></div>`
+      : "";
     const interview = `<div class="panel" style="margin-top:12px"><div class="panel-h"><strong>Coaching carousel · interview board</strong><span class="help">${(state.coachPool || []).length} FA HCs</span></div>
       <div class="panel-b" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px">
         ${avail.map((c) => `<div class="dyn-card" style="padding:10px">
           <strong>${c.name}</strong>${c.generated || c.simulated ? " · Simulated coach" : ""} <span class="help">OVR ${c.ovr} · age ${c.age || "?"}</span>
           <div class="help">${c.offScheme || ""} / ${c.defScheme || ""}</div>
           <div class="help">Pass ${c.tendencies && c.tendencies.passRate != null ? Math.round(c.tendencies.passRate * 100) + "%" : "—"} · 4th ${c.tendencies && c.tendencies.goRate4th != null ? Math.round(c.tendencies.goRate4th * 100) + "%" : "—"}</div>
-          <button class="btn btn-sm btn-primary" data-interview-hire="${c.id}" ${team.id !== state.userTeamId ? "disabled" : ""}>Interview & hire</button>
+          <button class="btn btn-sm btn-primary" data-interview-hire="${c.id}" ${team.id !== state.userTeamId || hasCoach ? "disabled" : ""}>Interview & hire</button>
         </div>`).join("") || "<p class='help'>Pool empty — refreshes next offseason.</p>"}
-      </div></div>`;
+      </div>${hasCoach ? `<p class="help" style="margin:8px 12px 12px">You already have a head coach. To interview and hire someone else, fire your current coach first.</p>${fireAction}` : ""}</div>`;
     return `<div class="hub-dynasty">${AFADynasty.ui.dashboardHTML(fr, coach)}${interview}</div>`;
   }
 
@@ -6027,6 +6092,8 @@
       rival: teamById(g.home).division === teamById(g.away).division,
       stakes: g.playoff ? 0.85 : Math.min(1, state.week / SEASON_WEEKS),
       homeWinPct: gp ? (hr.w + hr.t / 2) / gp : 0.5,
+      homeResilience: teamResilience(g.home, rec),
+      awayResilience: teamResilience(g.away, rec),
       injuries: true,
       coachSide: coachSideForGame(g),
       fourthDefault: g.coachCalls && g.coachCalls.fourthDefault,
@@ -7294,6 +7361,10 @@
         const id = b.getAttribute("data-interview-hire");
         const cand = (state.coachPool || []).find((c) => c.id === id);
         if (!cand || !state.userTeamId) return;
+        if (state.coachAssign[state.userTeamId] || dynCoach(state.userTeamId)) {
+          toast("You already have a head coach. Fire him first to interview replacements.");
+          return;
+        }
         const prev = dynCoach(state.userTeamId);
         syncCoachToDynasty(state.userTeamId, cand);
         state.coachPool = (state.coachPool || []).filter((c) => c.id !== id);
@@ -7301,6 +7372,22 @@
           try { AFAStadiums.fanEvent(state.stadiums[state.userTeamId], "coachFired"); } catch (e) {}
         }
         toast("Hired " + cand.name + " after interview.");
+        save(); renderHub();
+      };
+    });
+    document.querySelectorAll("[data-fire-coach]").forEach((b) => {
+      b.onclick = () => {
+        if (!state.userTeamId) return;
+        const cur = dynCoach(state.userTeamId);
+        if (!cur) return;
+        if (typeof window.confirm === "function" && !window.confirm("Fire " + cur.name + "? This opens the coaching carousel.")) return;
+        delete state.coachAssign[state.userTeamId];
+        if (state.dynasty && state.dynasty.coaches) delete state.dynasty.coaches[state.userTeamId];
+        state.coachPool = (state.coachPool || []).concat([cur]);
+        if (window.AFAStadiums && state.stadiums && state.stadiums[state.userTeamId]) {
+          try { AFAStadiums.fanEvent(state.stadiums[state.userTeamId], "coachFired"); } catch (e) {}
+        }
+        toast("Your head coach is gone. Hire a replacement from the carousel.");
         save(); renderHub();
       };
     });
@@ -8489,6 +8576,12 @@
     }
 
     if ($("btn-sim-coaches")) $("btn-sim-coaches").onclick = () => {
+      if (state.mode === "single" && state.userTeamId && !state.coachAssign[state.userTeamId]) {
+        ui.selectedTeam = state.userTeamId;
+        toast("Hire your head coach first — then simulate the other 31.");
+        renderCoaches();
+        return;
+      }
       if (!window.confirm("Fill every open coaching desk automatically?")) return;
       coachFooterAction();
     };

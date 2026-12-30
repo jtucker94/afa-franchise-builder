@@ -1,11 +1,33 @@
 {
-  "games": 2720,
-  "ppg": 19.82077205882353,
-  "margin": 13.862867647058824,
-  "homeWinPct": 0.5,
-  "scoreAtMost3": 0.047058823529411764,
-  "marginAtLeast25": 0.14375,
-  "statLinesWithYards": 43131,
+  "generatedAt": "2026-12-30T07:23:45.159Z",
+  "seasons": 3,
+  "metrics": {
+    "games": 816,
+    "ppg": 22.362745098039216,
+    "homePtsPerGame": 23.363970588235293,
+    "awayPtsPerGame": 21.36151960784314,
+    "homePointDiff": 2.002450980392157,
+    "homeWinPct": 0.5441176470588235,
+    "playsPerTeam": 63.43075980392157,
+    "passPlaysPerTeam": 37.05453431372549,
+    "rushPlaysPerTeam": 26.376225490196077,
+    "ypp": 5.456051546092988,
+    "passYdsPerTeam": 225.99632352941177,
+    "rushYdsPerTeam": 120.08517156862744,
+    "cmpPct": 0.6466737438075018,
+    "sacksPerTeam": 2.4221813725490198,
+    "turnoversPerTeam": 1.241421568627451,
+    "fgAttPerTeam": 1.7316176470588236,
+    "fgMadePct": 0.8591648973814578,
+    "puntsPerTeam": 3.5674019607843137,
+    "fourthAttPerTeam": 1.414828431372549,
+    "fourthConvPct": 0.5608488523170203,
+    "tdPassPerTeam": 1.6439950980392157,
+    "tdRushPerTeam": 0.9258578431372549,
+    "avgMargin": 12.196078431372548,
+    "oneScorePct": 0.43504901960784315,
+    "blowout25Pct": 0.10784313725490197
+  },
   "targets": {
     "ppg": 22.5,
     "playsPerTeam": 63,
@@ -14,5 +36,28 @@
     "sacksPerTeam": 2.3,
     "toPerTeam": 1.3,
     "homeEdgeMax": 3
-  }
+  },
+  "weakRosterGuard": {
+    "teamId": "dsm",
+    "ovrScale": 0.9,
+    "seasons": 12,
+    "wins": [
+      5,
+      3,
+      4,
+      3,
+      6,
+      5,
+      2,
+      4,
+      2,
+      4,
+      4,
+      4
+    ],
+    "averageWins": 3.8333333333333335,
+    "zeroWinSeasons": 0,
+    "oneWinSeasons": 0
+  },
+  "failures": []
 }
