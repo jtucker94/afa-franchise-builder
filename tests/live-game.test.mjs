@@ -74,7 +74,7 @@ const brand = fs.readFileSync(root + "js/brand.js", "utf8");
 const sw = fs.readFileSync(root + "sw.js", "utf8");
 check(app.includes('const STORAGE = "afa-gm-franchise-builder-v029"'), "save key changed");
 check(brand.includes('VERSION: "0.1.59"'), "brand version was not bumped");
-check(sw.includes('SW_VERSION = "v071"'), "service worker version was not bumped");
+check(sw.includes('SW_VERSION = "v072"'), "service worker version was not bumped");
 check(app.includes("liveGameHTML") && app.includes("keepPbp"), "game day does not keep simulated plays for the live view");
 
 if (failures.length) {

@@ -36,14 +36,39 @@
     dsm: { city: "Des Moines", state: "IA", lat: 41.5868, lon: -93.625 }
   };
 
-  W.AFAMapProject = function (lat, lon) {
-    if (lat > 55) {
-      return { x: 78 + ((lon + 170) / 30) * 150, y: 430 + ((72 - lat) / 16) * 90, alaska: true };
-    }
-    return {
-      x: 36 + ((lon + 125) / 59) * 860,
-      y: 28 + ((49.5 - lat) / 25.5) * 390,
-      alaska: false
+  // Same Albers USA layout used to draw assets/usa-map.svg. Keeping the
+  // projection here means city dots and state borders cannot drift apart.
+  var RAD = Math.PI / 180;
+  function conicRaw(phi0, phi1) {
+    var sy0 = Math.sin(phi0);
+    var n = (sy0 + Math.sin(phi1)) / 2;
+    var c = 1 + sy0 * (2 * n - sy0);
+    var r0 = Math.sqrt(c) / n;
+    return function (lambda, phi) {
+      var r = Math.sqrt(c - 2 * n * Math.sin(phi)) / n;
+      return [r * Math.sin(lambda * n), r0 - r * Math.cos(lambda * n)];
     };
+  }
+  function makeProjection(parallels, rotate, center, scale, translate) {
+    var raw = conicRaw(parallels[0] * RAD, parallels[1] * RAD);
+    var c = raw(center[0] * RAD, center[1] * RAD);
+    return function (lon, lat) {
+      var lambda = lon * RAD + rotate * RAD;
+      var phi = lat * RAD;
+      if (Math.abs(lambda) > Math.PI) lambda -= Math.round(lambda / (2 * Math.PI)) * 2 * Math.PI;
+      var p = raw(lambda, phi);
+      return [translate[0] + scale * (p[0] - c[0]), translate[1] - scale * (p[1] - c[1])];
+    };
+  }
+  var lower48 = makeProjection([29.5, 45.5], 96, [-0.6, 38.7], 1070, [480, 250]);
+  var alaska = makeProjection([55, 65], 154, [-2, 58.5], 1070 * 0.35, [480 - 0.307 * 1070, 250 + 0.201 * 1070]);
+  var hawaii = makeProjection([8, 18], 157, [-3, 19.9], 1070, [480 - 0.205 * 1070, 250 + 0.212 * 1070]);
+
+  W.AFA_MAP_VIEW = { width: 900, height: 530 };
+  W.AFAMapProject = function (lat, lon) {
+    var isAlaska = lat > 50 && lon < -130;
+    var isHawaii = lat < 25 && lon < -150;
+    var point = isAlaska ? alaska(lon, lat) : (isHawaii ? hawaii(lon, lat) : lower48(lon, lat));
+    return { x: point[0], y: point[1], alaska: isAlaska, hawaii: isHawaii };
   };
 })(typeof window !== "undefined" ? window : globalThis);
