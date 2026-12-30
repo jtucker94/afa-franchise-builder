@@ -257,6 +257,26 @@ try {
   if (!culture || !culture.tag) throw new Error("culture page did not open");
   if (!culture.approval || !culture.recap || !culture.export || !culture.seat) throw new Error("owner approval did not move to the team tab");
   if (!culture.locker) throw new Error("locker room is missing from the team tab");
+
+  await evalJson("JSON.stringify((function(){window.__careersResolve=null; window.__careersOriginal=AFALazy.careers; AFALazy.careers=function(){return new Promise(function(resolve){window.__careersResolve=resolve;});}; var b=document.querySelector('#hub-nav [data-tab=players]'); if(b) b.click(); return !!(b&&document.getElementById('players-tab')&&window.__careersResolve);})())");
+  const rosterBeforeLateLoad = await evalJson("JSON.stringify((function(){var b=document.querySelector('#hub-nav [data-tab=roster]'); if(b) b.click(); return {tab:FB.getUi().hubTab, text:(document.getElementById('hub-body')||{}).innerText||''};})())");
+  await evalJson("JSON.stringify((function(){if(window.__careersResolve) window.__careersResolve(false); AFALazy.careers=window.__careersOriginal; return true;})())");
+  await wait(100);
+  const rosterAfterLateLoad = await evalJson("JSON.stringify({tab:FB.getUi().hubTab, text:(document.getElementById('hub-body')||{}).innerText||''})");
+  status.steps.playersLateLoad = { before: rosterBeforeLateLoad && rosterBeforeLateLoad.tab, after: rosterAfterLateLoad && rosterAfterLateLoad.tab, errorMessage: !!(rosterAfterLateLoad && /Player careers stayed unloaded/.test(rosterAfterLateLoad.text || '')) };
+  if (!rosterBeforeLateLoad || rosterBeforeLateLoad.tab !== "roster" || !rosterAfterLateLoad || rosterAfterLateLoad.tab !== "roster" || status.steps.playersLateLoad.errorMessage) throw new Error("late Players-tab load replaced the active hub tab");
+
+  await evalJson("JSON.stringify((function(){var s=document.querySelector('#hub-nav [data-tab=slate]'); if(s) s.click(); return true;})())");
+  await wait(100);
+  const scheduleSections = await evalJson("JSON.stringify((document.querySelector('#hub-body > .sec-links')||{}).getAttribute&&document.querySelector('#hub-body > .sec-links').getAttribute('data-section'))");
+  await evalJson("JSON.stringify((function(){var l=document.querySelector('#hub-nav [data-tab=standings]'); if(l) l.click(); return true;})())");
+  await wait(100);
+  const leagueSections = await evalJson("JSON.stringify((document.querySelector('#hub-body > .sec-links')||{}).getAttribute&&document.querySelector('#hub-body > .sec-links').getAttribute('data-section'))");
+  status.steps.sectionNavigation = { schedule: scheduleSections, league: leagueSections };
+  if (scheduleSections !== "schedule" || leagueSections !== "league") throw new Error("section links did not update when switching hub sections");
+
+  await evalJson("JSON.stringify((function(){var b=document.querySelector('#hub-nav [data-tab=culture]'); if(b) b.click(); return true;})())");
+  await wait(300);
   await shot("culture-providence-iphone");
   const saveClear = await evalJson("JSON.stringify((function(){var scroller=document.getElementById('hub-body'); if(scroller) scroller.scrollTop=scroller.scrollHeight; function box(el){if(!el) return null; var r=el.getBoundingClientRect(); var cs=getComputedStyle(el); return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,w:r.width,h:r.height,disp:cs.display};} function hit(a,b){if(!a||!b||a.disp==='none'||a.h<2||b.h<2) return false; return !(a.right<b.left||a.left>b.right||a.bottom<b.top||a.top>b.bottom);} var fab=box(document.getElementById('btn-save-anywhere')); var last=box(document.getElementById('btn-culture-home')); var ticker=box(document.getElementById('real-news-ticker')); var pause=box(document.querySelector('.rnt-btn')); return {fab:fab&&fab.disp, overlapLast:hit(fab,last), overlapTicker:hit(fab,ticker), overlapPause:hit(fab,pause)}; })())");
   status.steps.saveClear390 = saveClear;
@@ -269,6 +289,15 @@ try {
   await shot("culture-providence-360");
   await metrics(1280, 900);
   await shot("culture-providence-desktop");
+  const keyboardMenu = await evalJson("JSON.stringify((function(){var b=document.querySelector('#hub-nav [data-menu=league]'); if(!b||!window.AFAHubMenu) return null; AFAHubMenu.open('league',b); var p=document.querySelector('.hm-panel'); if(!p||p.hidden) return null; var first=p.querySelector('button'); if(first) first.focus(); document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); return {hidden:p.hidden,focusRestored:document.activeElement===b};})())");
+  status.steps.keyboardMenu = keyboardMenu;
+  if (!keyboardMenu || !keyboardMenu.hidden || !keyboardMenu.focusRestored) throw new Error("Escape did not close the menu and restore focus");
+  await metrics(390, 400);
+  const shortMenu = await evalJson("JSON.stringify((function(){var b=document.querySelector('#hub-nav [data-menu=league]'); if(!b||!window.AFAHubMenu) return null; AFAHubMenu.open('league',b); var p=document.querySelector('.hm-panel'); if(!p) return null; return {height:p.clientHeight,scrollHeight:p.scrollHeight,maxHeight:getComputedStyle(p).maxHeight,scrollable:p.scrollHeight>p.clientHeight,items:p.querySelectorAll('button').length};})())");
+  status.steps.shortViewportMenu = shortMenu;
+  if (!shortMenu || !shortMenu.scrollable || shortMenu.items < 5) throw new Error("long League menu is not scrollable in a short viewport");
+  await evalJson("JSON.stringify((function(){if(window.AFAHubMenu) window.AFAHubMenu.close(); return true;})())");
+  await metrics(1280, 900);
   const saveClearDesk = await evalJson("JSON.stringify((function(){var scroller=document.getElementById('hub-body'); if(scroller) scroller.scrollTop=scroller.scrollHeight; function box(el){if(!el) return null; var r=el.getBoundingClientRect(); var cs=getComputedStyle(el); return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,w:r.width,h:r.height,disp:cs.display};} function hit(a,b){if(!a||!b||a.disp==='none'||a.h<2||b.h<2) return false; return !(a.right<b.left||a.left>b.right||a.bottom<b.top||a.top>b.bottom);} var fab=box(document.getElementById('btn-save-anywhere')); var last=box(document.getElementById('btn-culture-home')); var ticker=box(document.getElementById('real-news-ticker')); return {overlapLast:hit(fab,last), overlapTicker:hit(fab,ticker)}; })())");
   status.steps.saveClearDesktop = saveClearDesk;
   if (!saveClearDesk || saveClearDesk.overlapLast || saveClearDesk.overlapTicker) throw new Error("save button covers the culture page on desktop");
