@@ -55,7 +55,7 @@ check(!map.includes("Puerto Rico") && !map.includes("Guam"), "map should show th
 
 const app = read("js/app.js");
 const css = read("css/style.css");
-check(app.includes('assets/usa-map.svg?v=072'), "map page does not use the real U.S. map asset");
+check(app.includes('assets/usa-map.svg?v=073'), "map page does not use the real U.S. map asset");
 check(app.includes("pin.lx") && app.includes("pin.ly") && app.includes('class="map-tag'), "map labels do not fan out from the exact city dots");
 check(app.includes('class="map-pin') && app.includes('class="map-dot"'), "map city dots are missing");
 check(app.includes("pin.x / 9") && app.includes("pin.y / 5.3"), "map pins are not positioned from the projection");
@@ -68,7 +68,7 @@ check(css.includes(".map-tag") && css.includes(".map-dot"), "map marker styles a
 const sw = read("sw.js");
 const hashes = JSON.parse(read("asset-hashes.json"));
 const hash = crypto.createHash("sha256").update(fs.readFileSync(root + "assets/usa-map.svg")).digest("hex").slice(0, 16);
-check(sw.includes("./assets/usa-map.svg?v=072"), "map asset is not precached by the service worker");
+check(sw.includes("./assets/usa-map.svg?v=073"), "map asset is not precached by the service worker");
 check(hashes["assets/usa-map.svg"] === hash, "map asset hash is stale");
 
 if (failures.length) {
