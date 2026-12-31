@@ -20,7 +20,7 @@ check(app.includes('type="color"') && app.includes('brand-color-primary') && app
 check(app.includes('accept="image/png,image/jpeg,image/webp"'), "logo upload is missing supported image formats");
 check((menu.match(/\["branding",\s*"Branding"\]/g) || []).length === 2, "Branding is not reachable from both Team navigation surfaces");
 check(html.includes('data-tab="branding"') && html.includes('css/team-branding.css?v=076'), "branding destination or stylesheet is not loaded");
-check(sw.includes('const SW_VERSION = "v078"') && sw.includes('"./css/team-branding.css?v=076"'), "service worker does not precache the new stylesheet in the current release");
+check(sw.includes('const SW_VERSION = "v079"') && sw.includes('"./css/team-branding.css?v=076"'), "service worker does not precache the new stylesheet in the current release");
 check(brand.includes('VERSION: "0.1.62"'), "app version did not advance for branding release");
 
 const styleProps = Object.create(null);

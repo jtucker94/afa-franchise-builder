@@ -280,15 +280,80 @@
     return AFADraft.clashesWithAny(p, owned);
   }
   const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.62";
+  const SAVE_DB_NAME = "afa-franchise-save-backup-v1";
+  const SAVE_DB_STORE = "slots";
+  let saveDbPromise = null;
+  let saveWriteQueue = Promise.resolve();
+  let saveFallbackSequence = 0;
+  let saveFallbackNoticeShown = false;
+  let saveFallbackFailureNoticeShown = false;
+  let lastSaveAt = 0;
   let saveTimer = null;
   let saveQueued = false;
+
+  function openSaveDatabase() {
+    if (!window.indexedDB) return Promise.reject(new Error("IndexedDB is unavailable"));
+    if (!saveDbPromise) {
+      saveDbPromise = new Promise((resolve, reject) => {
+        let request;
+        try { request = window.indexedDB.open(SAVE_DB_NAME, 1); }
+        catch (e) { reject(e); return; }
+        request.onupgradeneeded = () => {
+          const db = request.result;
+          if (!db.objectStoreNames.contains(SAVE_DB_STORE)) db.createObjectStore(SAVE_DB_STORE, { keyPath: "key" });
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error || new Error("Could not open browser save storage"));
+        request.onblocked = () => reject(new Error("Browser save storage is blocked"));
+      }).catch((e) => { saveDbPromise = null; throw e; });
+    }
+    return saveDbPromise;
+  }
+
+  function readFallbackSave(key) {
+    return openSaveDatabase().then((db) => new Promise((resolve, reject) => {
+      let request;
+      try { request = db.transaction(SAVE_DB_STORE, "readonly").objectStore(SAVE_DB_STORE).get(key); }
+      catch (e) { reject(e); return; }
+      request.onsuccess = () => resolve(request.result || null);
+      request.onerror = () => reject(request.error || new Error("Could not read browser save backup"));
+    }));
+  }
+
+  function writeFallbackSave(key, raw, savedAt) {
+    const write = saveWriteQueue.catch(() => {}).then(() => openSaveDatabase()).then((db) => new Promise((resolve, reject) => {
+      let tx;
+      try {
+        tx = db.transaction(SAVE_DB_STORE, "readwrite");
+        tx.objectStore(SAVE_DB_STORE).put({ key: key, raw: raw, savedAt: savedAt });
+      } catch (e) { reject(e); return; }
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => reject(tx.error || new Error("Could not write browser save backup"));
+      tx.onabort = () => reject(tx.error || new Error("Browser save backup was interrupted"));
+    }));
+    saveWriteQueue = write;
+    return write;
+  }
+
+  function storedSaveTime(raw) {
+    try { const parsed = JSON.parse(raw); return Number(parsed && parsed.savedAt) || 0; } catch (e) { return 0; }
+  }
+
+  function usableSave(raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      const savedState = parsed && parsed.state && parsed.version ? parsed.state : parsed;
+      return !!(savedState && /^0\.1(\.\d+)?$/.test(String(savedState.version || parsed.version || "")));
+    } catch (e) { return false; }
+  }
+
   function save(opts) {
     const immediate = !opts || opts.immediate !== false;
     if (!immediate) {
       saveQueued = true;
       if (saveTimer) return;
       saveTimer = setTimeout(() => { saveTimer = null; if (saveQueued) save({ immediate: true }); }, 500);
-      return;
+      return true;
     }
     saveQueued = false;
     if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
@@ -300,9 +365,10 @@
       try {
         if (window.AFASeasonIntegrity) state.playerState = AFASeasonIntegrity.capturePlayerState(allPlayersList());
       } catch (e) { /* player state stays on the live objects */ }
+      lastSaveAt = Math.max(Date.now(), lastSaveAt + 1);
       const payload = {
         version: APP_VERSION,
-        savedAt: Date.now(),
+        savedAt: lastSaveAt,
         state: state,
         ui: snapshotUi()
       };
@@ -322,28 +388,72 @@
       ];
       let saved = false;
       let lastErr = null;
+      let fallbackRaw = null;
+      let trimLevel = 0;
       for (let i = 0; i < levels.length && !saved; i++) {
         const lvl = levels[i];
         try {
+          state.saveTrim = i;
           const raw = JSON.stringify(payload, function (k, v) { return lvl.call(this, k, v); });
+          if (!fallbackRaw) { fallbackRaw = raw; trimLevel = i; }
           localStorage.setItem(slotKey(activeSlot), raw);
           saved = true;
           state.saveTrim = i;
         } catch (e) { lastErr = e; }
       }
       if (!saved) {
-        console.warn("AFA save failed", lastErr);
-        try { toast("Save failed: browser storage is full. Progress since the last save may be lost."); } catch (e) {}
+        console.warn("AFA local save storage is full; trying browser database backup", lastErr);
+        if (!fallbackRaw) throw lastErr || new Error("Could not serialize save data");
+        const sequence = ++saveFallbackSequence;
+        const saveKey = slotKey(activeSlot);
+        const manual = !!(opts && opts.manual);
+        const spot = opts && opts.manualSpot ? opts.manualSpot : describeSaveSpot();
+        writeFallbackSave(saveKey, fallbackRaw, payload.savedAt).then(() => {
+          if (sequence !== saveFallbackSequence) return;
+          if (manual) toast("Saved exactly here — " + spot + " (browser database backup).");
+          else if (!saveFallbackNoticeShown) {
+            saveFallbackNoticeShown = true;
+            toast("Local storage is full; franchise progress is saved in the browser database.");
+          }
+        }).catch((e) => {
+          console.warn("AFA browser database save failed", e);
+          if (sequence === saveFallbackSequence && (manual || !saveFallbackFailureNoticeShown)) {
+            if (!manual) saveFallbackFailureNoticeShown = true;
+            toast("Save failed: browser storage is full or unavailable. Keep this page open and free device storage before retrying.");
+          }
+        });
+        state.saveTrim = trimLevel;
+        return "pending";
       }
+      saveFallbackSequence++;
+      return true;
     } catch (e) { console.warn("AFA save error", e); }
+    return false;
   }
 
-  function load() {
+  async function load() {
     try {
       readActiveSlot();
-      let raw = localStorage.getItem(slotKey(activeSlot));
-      if (!raw && activeSlot === 1) { for (const k of LEGACY_STORAGE) { raw = localStorage.getItem(k); if (raw) break; } }
+      const key = slotKey(activeSlot);
+      let localRaw = null;
+      try { localRaw = localStorage.getItem(key); } catch (e) { /* continue with IndexedDB */ }
+      let raw = usableSave(localRaw) ? localRaw : null;
+      let fallback = null;
+      try { fallback = await readFallbackSave(key); } catch (e) { /* localStorage remains the fallback */ }
+      if (fallback && usableSave(fallback.raw) && Number(fallback.savedAt || storedSaveTime(fallback.raw)) > storedSaveTime(raw)) {
+        raw = fallback.raw;
+        try { localStorage.setItem(key, raw); } catch (e) { /* recovered save remains in IndexedDB */ }
+      }
+      if (!raw && activeSlot === 1) {
+        for (const k of LEGACY_STORAGE) {
+          try {
+            const legacy = localStorage.getItem(k);
+            if (usableSave(legacy)) { raw = legacy; break; }
+          } catch (e) { /* try the next legacy key */ }
+        }
+      }
       if (!raw) return false;
+      lastSaveAt = Math.max(lastSaveAt, storedSaveTime(raw), Number(fallback && fallback.savedAt) || 0);
       const parsed = JSON.parse(raw);
       if (!parsed) return false;
       let savedState = null;
@@ -431,7 +541,8 @@
   }
 
   function manualSave() {
-    save();
+    const spot = describeSaveSpot();
+    const result = save({ manual: true, manualSpot: spot });
     if (window.AFAFeedback) AFAFeedback.tone(620, 0.07);
     const fab = $("btn-save-anywhere");
     if (fab) {
@@ -439,7 +550,8 @@
       void fab.offsetWidth;
       fab.classList.add("flash");
     }
-    toast("Saved exactly here — " + describeSaveSpot());
+    if (result === true) toast("Saved exactly here — " + spot);
+    else if (result === false) toast("Save failed: browser storage is full or unavailable. Keep this page open and free device storage before retrying.");
   }
 
   function hasProgress() {
@@ -1096,22 +1208,32 @@
     if (window.AFAFeedback) AFAFeedback.bind();
   }
 
+  let saveSlotSwitchQueue = Promise.resolve();
   function switchSaveSlot(slot) {
     const next = Math.max(1, Math.min(SLOT_COUNT, slot | 0));
-    if (next === activeSlot) return;
-    if (hasProgress() || localStorage.getItem(slotKey(activeSlot))) save();
-    writeActiveSlot(next);
-    if (!load()) {
-      state = freshState();
-      try { seedGradesAndContracts(true); } catch (e) {}
-    }
-    toast("Now using save slot " + activeSlot + ".");
-    renderMenu();
+    saveSlotSwitchQueue = saveSlotSwitchQueue.catch(() => {}).then(async () => {
+      if (next === activeSlot) return;
+      if (hasProgress() || localStorage.getItem(slotKey(activeSlot))) save();
+      writeActiveSlot(next);
+      if (!(await load())) {
+        state = freshState();
+        try { seedGradesAndContracts(true); } catch (e) {}
+      }
+      toast("Now using save slot " + activeSlot + ".");
+      renderMenu();
+    });
+    return saveSlotSwitchQueue;
   }
 
-  function backupCurrentSlot() {
+  async function backupCurrentSlot() {
     save();
-    const raw = localStorage.getItem(slotKey(activeSlot));
+    await saveWriteQueue.catch(() => {});
+    let raw = null;
+    try { raw = localStorage.getItem(slotKey(activeSlot)); } catch (e) { /* try IndexedDB */ }
+    try {
+      const fallback = await readFallbackSave(slotKey(activeSlot));
+      if (fallback && usableSave(fallback.raw) && storedSaveTime(fallback.raw) > storedSaveTime(raw)) raw = fallback.raw;
+    } catch (e) { /* an existing local save can still be exported */ }
     if (!raw) { toast("This slot is empty."); return; }
     const blob = new Blob([raw], { type: "application/json" });
     const link = document.createElement("a");
@@ -1124,13 +1246,13 @@
   function restoreBackupFile(file) {
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       try {
         const parsed = JSON.parse(String(reader.result || ""));
         const saved = parsed && parsed.state ? parsed : (parsed && parsed.version ? { version: parsed.version, state: parsed } : null);
         if (!saved || !saved.state) throw new Error("bad file");
         localStorage.setItem(slotKey(activeSlot), JSON.stringify(saved.state ? saved : parsed));
-        if (!load()) throw new Error("could not load");
+        if (!(await load())) throw new Error("could not load");
         toast("Restored backup into slot " + activeSlot + ".");
         renderMenu();
       } catch (e) {
@@ -8736,11 +8858,11 @@
     renderDraft();
   }
 
-  function init() {
+  async function init() {
     registerCollegeProspects();
     readActiveSlot();
     if (window.AFAFeedback) AFAFeedback.bind();
-    if (!load()) {
+    if (!(await load())) {
       state = freshState();
       try { seedGradesAndContracts(true); } catch (e) { console.warn("seed fresh", e); }
     }

@@ -4,7 +4,7 @@
  * Repo size is not phone download size. Precache is the first-install cost.
  */
 // Bump this on each shell release so browsers detect the worker change and recheck asset hashes.
-const SW_VERSION = "v078";
+const SW_VERSION = "v079";
 const SHELL_CACHE = "afa-shell";
 const DATA_CACHE = "afa-data";
 const META_CACHE = "afa-meta";

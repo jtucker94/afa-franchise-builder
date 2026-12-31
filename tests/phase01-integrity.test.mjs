@@ -15,7 +15,7 @@ const hubMenuCss = fs.readFileSync(root + "css/hub-menu.css", "utf8");
 
 check(app.includes('const STORAGE = "afa-gm-franchise-builder-v029"'), "slot 1 save key changed");
 check(brand.includes('VERSION: "0.1.62"'), "brand version is not 0.1.62");
-check(sw.includes('const SW_VERSION = "v078"'), "service worker is not v078");
+check(sw.includes('const SW_VERSION = "v079"'), "service worker is not v079");
 const mobileCss = fs.readFileSync(root + "css/mobile.css", "utf8");
 check(mobileCss.includes("overflow-y: auto") && mobileCss.includes("-webkit-overflow-scrolling: touch"), "mobile screens lack native vertical scrolling");
 check(mobileCss.includes("max-height: 100%") && mobileCss.includes("flex: 1 1 0%"), "mobile screens are not constrained to the app viewport");
@@ -28,6 +28,10 @@ check(!index.includes("js/workspace-ui.js"), "workspace still loads on first pai
 check(index.includes("js/lazy-load.js?v=076") && index.includes("js/season-integrity.js?v=076"), "new boot helpers missing");
 check(sw.includes("no background revalidation"), "service worker still revalidates versioned assets");
 check(app.includes("capturePlayerState") && app.includes("restorePlayerState"), "player state is not saved and restored");
+check(app.includes('const SAVE_DB_NAME = "afa-franchise-save-backup-v1"') && app.includes("writeFallbackSave(saveKey, fallbackRaw, payload.savedAt)"), "quota failures do not persist a browser database backup");
+check(app.includes("async function load()") && app.includes("await readFallbackSave(key)") && app.includes("storedSaveTime(raw)"), "startup does not recover the newest browser database save");
+check(app.includes("if (!fallbackRaw) { fallbackRaw = raw; trimLevel = i; }"), "IndexedDB fallback does not preserve the richest serialized franchise save");
+check(app.includes("save({ manual: true, manualSpot: spot })"), "manual save does not report confirmed fallback completion");
 check(app.includes("beginOffseasonRollover") && app.includes("growCap"), "cap and contract rollover missing");
 check(!/endSeasonRecalibrate[\s\S]{0,800}refillRostersFromFA\(\)/.test(app), "season end still refills before free agency");
 check(app.includes("tradeDeadAcceleration"), "trade cap projection ignores dead money");

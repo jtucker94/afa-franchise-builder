@@ -239,6 +239,30 @@ try {
   status.steps.reload = resumed;
   if (!resumed || !/accepted/i.test(resumed.inbox || "")) throw new Error("reload did not restore the accepted trade");
 
+  const saveProbe = "quota-recovery-" + Date.now();
+  const forcedSave = await evalJson("JSON.stringify((function(){var st=FB.getState();st.saveRecoveryFixture={marker:'" + saveProbe + "',week:17,teams:Object.keys(st.rosters||{}).length};Object.defineProperty(localStorage,'setItem',{configurable:true,value:function(key,value){if(String(key).indexOf('afa-gm-franchise-builder-v029')===0)throw new DOMException('Quota exceeded','QuotaExceededError');return Storage.prototype.setItem.call(localStorage,key,value);}});var b=document.getElementById('btn-save-anywhere');if(b)b.click();return{clicked:!!b,fixture:st.saveRecoveryFixture};})())");
+  status.steps.quotaSaveAttempt = forcedSave;
+  if (!forcedSave || !forcedSave.clicked) throw new Error("could not trigger manual save under forced localStorage quota failure");
+  await wait(1000);
+  const backupProbe = await evalJson("JSON.stringify((function(){window.__saveRecoveryDbProbe=null;var req=indexedDB.open('afa-franchise-save-backup-v1',1);req.onsuccess=function(){var tx=req.result.transaction('slots','readonly');var all=tx.objectStore('slots').getAll();all.onsuccess=function(){window.__saveRecoveryDbProbe=(all.result||[]).some(function(x){return x.raw&&x.raw.indexOf('" + saveProbe + "')>=0;});};};req.onerror=function(){window.__saveRecoveryDbProbe=false;};return{started:true};})())");
+  for (let i = 0; i < 20; i++) {
+    await wait(100);
+    const checked = await evalJson("JSON.stringify(window.__saveRecoveryDbProbe)");
+    if (checked !== null) break;
+  }
+  const backedUp = await evalJson("JSON.stringify(window.__saveRecoveryDbProbe)");
+  status.steps.quotaBackup = { setup: backupProbe, stored: backedUp };
+  if (backedUp !== true) throw new Error("quota-failed save was not written to IndexedDB");
+  await send("Page.navigate", { url: "http://127.0.0.1:8765/" }, sessionId);
+  let recovered = null;
+  for (let i = 0; i < 30; i++) {
+    await wait(300);
+    recovered = await evalJson("JSON.stringify((function(){var st=window.FB&&FB.getState();return st&&st.saveRecoveryFixture?{marker:st.saveRecoveryFixture.marker,week:st.saveRecoveryFixture.week,teams:st.saveRecoveryFixture.teams}:null;})())");
+    if (recovered) break;
+  }
+  status.steps.quotaRecovery = recovered;
+  if (!recovered || recovered.marker !== saveProbe || recovered.week !== 17) throw new Error("reload did not recover the newest IndexedDB franchise save");
+
   await evalJson("JSON.stringify((function(){var b=document.querySelector('#hub-nav [data-tab=home]'); if(b) b.click(); return true;})())");
   await wait(400);
   const home = await evalJson("JSON.stringify((function(){var st=window.FB.getState(); var week=Number(st.week)||1; var title=st.seasonDone?'season final':('week '+week+' upcoming'); var box=document.getElementById('home-matchup'); var news=document.getElementById('afa-news'); var text=((box&&box.innerText)||'').toLowerCase(); var feed=((news&&news.innerText)||'').toLowerCase(); return {title:text.indexOf(title)>=0, simulated:/simulated afa/.test(text), feed:/simulated afa|no simulated headlines/.test(feed), approval:!!document.getElementById('owner-approval'), recap:!!document.getElementById('btn-recap'), week:week};})())");
