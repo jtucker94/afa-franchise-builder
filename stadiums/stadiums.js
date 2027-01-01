@@ -60,7 +60,7 @@
 
   function defaultStadium(teamId, name) {
     const c = BY_ID[teamId];
-    return { teamId, name: name || parkName(teamId), namingRights: false, roof: c.climateCold > 0.8 ? "dome" : "open", bowl: "bowl",
+    return { teamId, name: name || parkName(teamId), namingRights: false, roof: c.climateCold > 0.8 ? "dome" : "open", lighting: "day", bowl: "bowl",
       surface: "grass", board: "basic", suites: Math.round(30 + 50 * c.marketNorm), clubSeats: Math.round((2000 + 4000 * c.marketNorm) / 100) * 100, ticketPrice: 85, baseCapacity: c.baseCapacity,
       addedCapacity: 0, built: [], pending: [], cash: 40e6, seasons: [], fanGrowth: 0 };
   }
