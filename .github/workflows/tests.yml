@@ -57,3 +57,7 @@ jobs:
         run: node tests/phase5-remainder.test.mjs
       - name: Live game view
         run: node tests/live-game.test.mjs
+      - name: Stadium preview
+        run: node tests/stadium-preview.test.mjs
+      - name: Franchise objectives
+        run: node tests/franchise-objectives.test.mjs

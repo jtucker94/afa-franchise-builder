@@ -5609,6 +5609,9 @@
     const needs = teamNeeds(team.id);
     const needSet = {};
     needs.forEach((row) => { needSet[row.pos] = true; });
+    const boardKey = String(year) + ":" + team.id;
+    const watched = (state.prospectBoards && state.prospectBoards[boardKey]) || [];
+    const prospectRows = pool.slice(0, 32).map((p) => `<div class="btn-row"><span>${esc(p.name)} · ${esc(p.pos)}${p.college ? " · " + esc(p.college) : ""} · ${p.ovr || "—"}${needSet[p.pos] ? " · team need" : ""}</span><button type="button" class="btn btn-sm ${watched.includes(p.id) ? "btn-primary" : ""}" data-scout-watch="${p.id}" data-board-key="${boardKey}">${watched.includes(p.id) ? "Remove from board" : "Add to board"}</button></div>`).join("");
     const mock = pool.slice(0, 12).map((p) => `<li>${esc(p.name)} · ${esc(p.pos)}${p.college ? " · " + esc(p.college) : ""} · ${p.ovr || "—"}${needSet[p.pos] ? " · need" : ""}</li>`).join("");
     const needLine = needs.length ? needs.map((row) => row.pos + " (" + row.count + " on roster, starter " + (row.starter || "—") + ")").join("; ") : "No thin or low-rated position groups.";
     return `<div class="desk-page">
@@ -5616,6 +5619,9 @@
       <p>Team needs: ${esc(needLine)}</p>
       <section class="panel"><div class="panel-h"><strong>Mock draft</strong><span class="help">${policy === "generated" ? "Simulated" : "From the draft file"}</span></div>
       <div class="panel-b"><ol>${mock || "<li>No prospects on the board.</li>"}</ol>
+      <h3>Your prospect watchlist <span class="help">${watched.length} saved · progress stays with this franchise</span></h3>
+      <p class="help">Prioritize prospects by positional need, compare your shortlist with the simulated mock, then spend scout points in College Scouting to narrow ratings.</p>
+      ${(pool.length ? prospectRows : "<p>No prospects in this class.</p>")}
       <p class="help">Draft-day trades use the existing pick owners. Open Trade in the offseason to move a pick.</p>
       <div class="btn-row">
         <button type="button" class="btn" data-home-tab="college">College Scouting</button>
@@ -5646,7 +5652,22 @@
         <button type="button" class="btn" data-home-tab="signings">Free Agency</button>`;
     }
     if (stageId === "scout") {
-      return `<p>Scout the loaded class. Real prospects stay labeled from the draft file. Generated classes are labeled simulated.</p>
+      const year = typeof collegeYear === "function" ? collegeYear() : (state.draftYear || 2027);
+      const key = String(year) + ":" + team.id;
+      const watched = (state.prospectBoards && state.prospectBoards[key]) || [];
+      const needs = teamNeeds(team.id);
+      const focused = watched.filter((id) => { const p = playerById(id); return p && needs.some((n) => n.pos === p.pos); }).length;
+      const classPool = typeof prospectsForYear === "function" ? prospectsForYear(year) : [];
+      const classIds = new Set(classPool.map((p) => p.id));
+      const scouted = Object.keys(state.scoutSpend || {}).filter((id) => classIds.has(id) && (state.scoutSpend[id] || 0) > 0).length;
+      return `<p>Scout the loaded class. Real prospects stay labeled from the draft file. Generated classes are labeled simulated. Prospect board is saved with this franchise.</p>
+        <section class="panel"><div class="panel-h"><strong>Scouting objectives</strong><span class="help">${year} class</span></div><div class="panel-b">
+          <ul><li>${watched.length >= 5 ? "✓" : "○"} Build a five-player prospect watchlist — ${watched.length}/5</li>
+          <li>${focused >= 3 ? "✓" : "○"} Put three team-need prospects on your board — ${focused}/3</li>
+          <li>${scouted >= 3 ? "✓" : "○"} Spend scouting points on three prospects — ${scouted}/3</li>
+          <li>${classPool.length ? "✓" : "○"} Review a loaded draft class — ${classPool.length ? classPool.length + " available prospects" : "class unavailable"}</li></ul>
+          <p class="help">Use the Draft board to shortlist by position need, then enter College Scouting to narrow prospect rating ranges. Your board and scouting spend are preserved.</p>
+        </div></section>
         <button type="button" class="btn" data-home-tab="draftboard">Draft board</button>
         <button type="button" class="btn" data-home-tab="college">College Scouting</button>`;
     }
@@ -6070,9 +6091,20 @@
     const report = opp ? AFAPhase5.scoutingReport(displayName(opp), rosterOf(opp.id), records()[opp.id]) : { text: "No upcoming game.", lean: "even" };
     const plan = state.weeklyPlan || { focus: "balanced", rest: false };
     const effect = AFAPhase5.gameplanEffect(plan, report.lean);
+    const weekKey = String(state.seasonYear || 2027) + ":" + String(state.week || 1) + ":" + team.id;
+    if (!state.weeklyPrep) state.weeklyPrep = {};
+    const prep = state.weeklyPrep[weekKey] || {};
+    const focusSet = !!(plan.week === state.week && plan.focus && AFAPhase5.FOCUS[plan.focus]);
+    const objectiveCount = (prep.reportReviewed ? 1 : 0) + (focusSet ? 1 : 0);
     const focuses = Object.keys(AFAPhase5.FOCUS).map((id) => `<button type="button" class="btn btn-sm ${plan.focus === id ? "btn-primary" : ""}" data-focus="${id}">${AFAPhase5.FOCUS[id].label}</button>`).join("");
     return `<div class="desk-page"><div class="madden-head"><h2>Weekly gameplan</h2><span class="help">Simulated</span></div>
       <p class="help">${esc(report.text)}</p>
+      <section class="panel"><div class="panel-h"><strong>Week ${state.week || 1} objectives</strong><span class="help">${objectiveCount}/2 preparation goals</span></div><div class="panel-b">
+        <p>${prep.reportReviewed ? "✓" : "○"} Review the opponent scouting report</p>
+        <button type="button" class="btn btn-sm ${prep.reportReviewed ? "btn-primary" : ""}" id="btn-weekly-review">${prep.reportReviewed ? "Report reviewed" : "Mark report reviewed"}</button>
+        <p>${focusSet ? "✓" : "○"} Set a matchup-specific gameplan focus (any focus is valid)</p>
+        <p class="help">Goals are saved per team and week. After preparation, play or simulate the matchup to see how the plan performs.</p>
+      </div></section>
       <div class="btn-row">${focuses}</div>
       <p>${esc((AFAPhase5.FOCUS[plan.focus] || AFAPhase5.FOCUS.balanced).note)}</p>
       <button type="button" class="btn ${plan.rest ? "btn-primary" : ""}" id="btn-rest-starters">${plan.rest ? "Starters resting" : "Rest starters"}</button>
@@ -7455,6 +7487,30 @@
         renderHub();
       };
     });
+    document.querySelectorAll("[data-scout-watch]").forEach((b) => {
+      b.onclick = () => {
+        const key = b.getAttribute("data-board-key");
+        const id = b.getAttribute("data-scout-watch");
+        if (!state.prospectBoards) state.prospectBoards = {};
+        if (!state.prospectBoards[key]) state.prospectBoards[key] = [];
+        const board = state.prospectBoards[key];
+        const i = board.indexOf(id);
+        if (i >= 0) board.splice(i, 1);
+        else board.push(id);
+        save();
+        renderHub();
+      };
+    });
+    const weeklyReview = $("btn-weekly-review");
+    if (weeklyReview) weeklyReview.onclick = () => {
+      const tid = viewTeamId();
+      const key = String(state.seasonYear || 2027) + ":" + String(state.week || 1) + ":" + tid;
+      if (!state.weeklyPrep) state.weeklyPrep = {};
+      if (!state.weeklyPrep[key]) state.weeklyPrep[key] = {};
+      state.weeklyPrep[key].reportReviewed = !state.weeklyPrep[key].reportReviewed;
+      save();
+      renderHub();
+    };
     const lineupToggle = $("lineup-side-toggle");
     if (lineupToggle) {
       lineupToggle.querySelectorAll("[data-side]").forEach((b) => {
