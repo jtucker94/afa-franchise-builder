@@ -25,7 +25,7 @@ check(app.includes("data-slate-week") && app.includes("function slateWeekNumber"
 check(app.includes("id=\"club-bar\"") === false && app.includes("function updateClubBar") && app.includes("Rhode Island"), "club header is missing");
 check(app.includes("ui.slateWeek = n") && !app.includes("state.week = n"), "browsing a week simulates or changes the league week");
 const logo = fs.readFileSync(root + "assets/gridlock-afa-logo.svg", "utf8");
-check(logo.includes('fill="#ffffff">GRIDLOCK</text>') && !logo.includes("textLength=\"700\""), "splash GRIDLOCK is not a solid white wordmark");
+check(/<path fill="#ffffff" aria-label="GRIDLOCK" d="[^"]+"/.test(logo) && !logo.includes("textLength=\"700\""), "splash GRIDLOCK is not a solid white wordmark");
 const hub = fs.readFileSync(root + "js/hub-menu.js", "utf8");
 check(["home", "roster", "season", "frontoffice", "team"].every((id) => hub.includes('{ id: "' + id + '", label:')), "nav does not have the five tabs Home, Roster, Season, Front Office, Team");
 check(app.includes("seasonHistory") && app.includes("state.playerStats = {}"), "season rollover does not archive history and reset stats");

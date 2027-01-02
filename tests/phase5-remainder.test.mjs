@@ -86,7 +86,7 @@ check(app.includes("parseShare") && app.includes("applyShareCode"), "share codes
 check(app.includes("gameplanHTML") && app.includes("playoffOdds"), "gameplan or odds UI missing");
 check(app.includes("runCpuCpuTrades") && app.includes("acceptDraftTrade"), "CPU trades or draft trades missing");
 check(app.includes("Update ready") && app.includes("Undo last roster move"), "PWA prompt or undo missing");
-check(fs.readFileSync(root + "js/brand.js", "utf8").includes('VERSION: "0.1.66"'), "version not 0.1.66");
+check(fs.readFileSync(root + "js/brand.js", "utf8").includes('VERSION: "0.1.67"'), "version not 0.1.67");
 
 if (failures.length) {
   console.error(failures.join("\n"));

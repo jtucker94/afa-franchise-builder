@@ -1,5 +1,5 @@
 {
-  "index.html": "64e2545f463175db",
+  "index.html": "bc47fb837202bb2e",
   "manifest.json": "57d38a506a37ac4a",
   "apple-touch-icon.png": "c48a0fd05653a44e",
   "icons/icon-192.png": "235b3d83eb6ebe4d",
@@ -7,8 +7,8 @@
   "icons/icon-512-maskable.png": "9de88b6baee68569",
   "icons/apple-touch-icon.png": "c48a0fd05653a44e",
   "assets/gridlock-afa-mark.svg": "4c84761682820aec",
-  "assets/gridlock-afa-logo.svg": "36c405e2621babc0",
-  "css/style.css": "b1c304ab81ac0915",
+  "assets/gridlock-afa-logo.svg": "e204d987ed971621",
+  "css/style.css": "3df311e969ff9f55",
   "css/mobile.css": "b340715d0c705c94",
   "css/hub-menu.css": "d1bca965c4235e4f",
   "css/broadcast.css": "4e3c2773b471feb9",
@@ -49,7 +49,7 @@
   "js/franchise-mode.js": "bb6b75c63ced68c9",
   "js/sideline.js": "ea69968b8d1f8cbd",
   "js/team-cultures.js": "474b78044b2c8e10",
-  "js/brand.js": "373eb76cad1b8ab6",
+  "js/brand.js": "635a50b71623d67e",
   "js/offseason-stages.js": "88d4c153623d3ceb",
   "js/team-cities.js": "f043f74d74ce4f4a",
   "js/feedback.js": "5b07e3931f7edfb0",
@@ -62,13 +62,13 @@
   "js/season-integrity.js": "cb222bd9b92d934a",
   "js/league-settings.js": "69ccd96083dfeb9e",
   "js/save-store.js": "91175511cc6c2d41",
-  "js/app.js": "23e9bc8ba5535f8e",
+  "js/app.js": "b8ef15b731984f0d",
   "js/phase5-depth.js": "e47e1fd4d475b70e",
-  "sw.js": "7309f8f6697f1255",
+  "sw.js": "daee9e038d04d01c",
   "css/live-game.css": "1f3ae72e5cf86f6c",
   "js/live-game.js": "427611253600c33a",
   "assets/usa-map.svg": "a988331f0cb28f88",
   "css/premium-ui.css": "ccd36bcf446979ee",
   "css/team-branding.css": "c8a9dfc265a0e677",
-  "asset-hashes.json": "4399465bc443e110"
+  "asset-hashes.json": "b00525264d259f05"
 }
