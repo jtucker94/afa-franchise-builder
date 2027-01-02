@@ -85,7 +85,7 @@
 
   function freshState() {
     return {
-      version: "0.1.64",
+      version: "0.1.65",
       phase: "menu",
       mode: null,
       userTeamId: null,
@@ -279,7 +279,7 @@
     });
     return AFADraft.clashesWithAny(p, owned);
   }
-  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.64";
+  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.65";
   let lastSaveAt = 0;
   let saveTimer = null;
   let saveQueued = false;
@@ -6630,7 +6630,7 @@
     }, 850);
   }
 
-  /* ===== One Game Day screen: 3 phases, 3 modes, one GameState (v0.1.64) ===== */
+  /* ===== One Game Day screen: 3 phases, 3 modes, one GameState (v0.1.65) ===== */
   var GAMEDAY_TABS = ["gameday", "sim", "gameplan"];
 
   function gdModeOf() {

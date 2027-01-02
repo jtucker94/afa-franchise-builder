@@ -62,7 +62,7 @@
   "js/season-integrity.js": "cb222bd9b92d934a",
   "js/league-settings.js": "69ccd96083dfeb9e",
   "js/save-store.js": "91175511cc6c2d41",
-  "js/app.js": "6074ac6696543ddc",
+  "js/app.js": "808734465c75df29",
   "js/phase5-depth.js": "e47e1fd4d475b70e",
   "sw.js": "f2e8117e94413ced",
   "css/live-game.css": "1f3ae72e5cf86f6c",
@@ -70,5 +70,5 @@
   "assets/usa-map.svg": "a988331f0cb28f88",
   "css/premium-ui.css": "ccd36bcf446979ee",
   "css/team-branding.css": "c8a9dfc265a0e677",
-  "asset-hashes.json": "62e74c01aafd5b19"
+  "asset-hashes.json": "e289d4a1b2ccd1ba"
 }
