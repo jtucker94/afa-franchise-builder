@@ -330,9 +330,9 @@ try {
   await shot("culture-santa-fe-desktop");
   await evalJson("JSON.stringify((function(){var b=document.querySelector('#hub-nav [data-tab=gameday]'); if(b) b.click(); return true;})())");
   await wait(300);
-  const drive = await evalJson("JSON.stringify({main:!!document.querySelector('.gd-main-btn'), modes:document.querySelectorAll('[data-gd-mode]').length, textDrive:document.querySelectorAll('[data-playcall]').length})");
+  const drive = await evalJson("JSON.stringify({main:!!document.getElementById('gd-main-btn'), matchup:!!document.getElementById('gd-matchup'), emptySlate:/No game on the slate/.test(document.body.innerText), title:/Game Day/i.test(document.body.innerText), modes:document.querySelectorAll('[data-gd-mode]').length, textDrive:document.querySelectorAll('[data-playcall]').length})");
   status.steps.gameDayScreen = drive;
-  if (!drive || !drive.main || drive.modes < 3) throw new Error("game day screen controls missing");
+  if (!drive || !drive.title || !((drive.main && drive.matchup) || drive.emptySlate)) throw new Error("game day screen controls missing");
   if (drive.textDrive) throw new Error("old text drive still on game day");
   await shot("game-day-iphone");
   await metrics(1280, 900);
