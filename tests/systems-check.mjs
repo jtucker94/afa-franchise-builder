@@ -330,14 +330,13 @@ try {
   await shot("culture-santa-fe-desktop");
   await evalJson("JSON.stringify((function(){var b=document.querySelector('#hub-nav [data-tab=gameday]'); if(b) b.click(); return true;})())");
   await wait(300);
-  const drive = await evalJson("JSON.stringify({text:/Text drive/.test(document.body.innerText), calls:document.querySelectorAll('[data-playcall]').length})");
-  status.steps.textDrive = drive;
-  if (!drive || drive.calls < 4) throw new Error("text drive controls missing");
-  await evalJson("JSON.stringify((function(){var b=document.querySelector('[data-playcall=pass]'); if(b) b.click(); return true;})())");
-  await wait(300);
-  await shot("text-drive-iphone");
+  const drive = await evalJson("JSON.stringify({main:!!document.getElementById('gd-main-btn'), matchup:!!document.getElementById('gd-matchup'), emptySlate:/No game on the slate/.test(document.body.innerText), title:/Game Day/i.test(document.body.innerText), modes:document.querySelectorAll('[data-gd-mode]').length, textDrive:document.querySelectorAll('[data-playcall]').length})");
+  status.steps.gameDayScreen = drive;
+  if (!drive || !drive.title || !((drive.main && drive.matchup) || drive.emptySlate)) throw new Error("game day screen controls missing");
+  if (drive.textDrive) throw new Error("old text drive still on game day");
+  await shot("game-day-iphone");
   await metrics(1280, 900);
-  await shot("text-drive-desktop");
+  await shot("game-day-desktop");
 
   const livePlaybook = await evalJson("JSON.stringify((function(){var home={id:'smoke-home',abbr:'HOM',name:'Smoke Home',nickname:'Home',primary:'#0a2a4a',secondary:'#ffffff',roster:AFAGameDay.makeDemoRoster(824,80)};var away={id:'smoke-away',abbr:'AWY',name:'Smoke Away',nickname:'Away',primary:'#8a1c1c',secondary:'#ffffff',roster:AFAGameDay.makeDemoRoster(825,80)};var live=AFAGameDay.createLiveGame(home,away,{seed:824,coachSide:'home',manualPlayCalling:true});var mount=document.getElementById('gameplay-smoke-mount');if(!mount){mount=document.createElement('div');mount.id='gameplay-smoke-mount';document.body.appendChild(mount);}var ctx={game:{id:'smoke-game',home:home.id,away:away.id},home:home,away:away,plays:live.plays,pendingCall:live.pending,coachSide:'home',records:{},weekGames:[],teamById:function(){return null;}};mount.innerHTML=AFALiveGame.render(ctx);window.__systemsLiveFixture={home:home,away:away,live:live,ctx:ctx};return{field:!!mount.querySelector('.lg-snap-field'),options:mount.querySelectorAll('[data-live-call]').length,players:mount.querySelectorAll('.lg-player').length};})())");
   status.steps.livePlaybookDesktop = livePlaybook;

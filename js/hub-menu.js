@@ -8,18 +8,20 @@
 (function (W) {
   "use strict";
   var MENUS = {
-    home: [["home", "Home"], ["sim", "Play Week"], ["act:sim", "Simulate"], ["act:save", "Save"], ["act:reset", "Reset save"]],
+    home: [["home", "Home"], ["act:sim", "Simulate"], ["act:save", "Save"], ["act:reset", "Reset save"]],
     team: [["culture", "Overview"], ["club", "Team page"], ["branding", "Branding"], ["develop", "Development"], ["morale", "Locker room"], ["contracts", "Contracts"], ["injuries", "Injuries"], ["roles", "Roles"], ["stadium", "Stadium"], ["dynasty", "Dynasty"]],
-    schedule: [["slate", "Schedule"], ["sim", "Play Week"], ["gameplan", "Gameplan"], ["gameday", "Game Day"]],
+    schedule: [["slate", "Schedule"], ["gameday", "Game Day"]],
     league: [["standings", "Standings"], ["leaders", "Leaders"], ["history", "History"], ["playoffs", "Playoffs"], ["draftboard", "Draft board"], ["offseason", "Offseason"], ["players", "Players"], ["signings", "Free Agency"], ["college", "College Scouting"], ["guide", "Guide"]],
     roster: [["roster", "Roster"], ["lineup", "Depth Chart"], ["trades", "Trade"]]
   };
   // Pages reached from a top tab's page through its section buttons.
   var SECTIONS = {
     team: { top: "culture", items: [["culture", "Overview"], ["club", "Team page"], ["branding", "Branding"], ["develop", "Development"], ["morale", "Locker room"], ["contracts", "Contracts"], ["injuries", "Injuries"], ["roles", "Roles"], ["stadium", "Stadium"], ["dynasty", "Dynasty"]] },
-    schedule: { top: "slate", items: [["slate", "Schedule"], ["sim", "Play Week"], ["gameplan", "Gameplan"], ["gameday", "Game Day"]] },
+    schedule: { top: "slate", items: [["slate", "Schedule"], ["gameday", "Game Day"]] },
     league: { top: "standings", items: [["standings", "Standings"], ["leaders", "Leaders"], ["history", "History"], ["playoffs", "Playoffs"], ["draftboard", "Draft board"], ["offseason", "Offseason"], ["players", "Players"], ["signings", "Free Agency"], ["college", "College Scouting"], ["guide", "Guide"]] }
   };
+  var TAB_ALIAS = { sim: "gameday", gameplan: "gameday" };
+  function primaryOf(tab) { return TAB_ALIAS[tab] || tab; }
   function sectionOf(tab) {
     for (var k in SECTIONS) if (SECTIONS[k].items.some(function (it) { return it[0] === tab; })) return k;
     return null;
@@ -124,18 +126,20 @@
   function scheduleClose() { clearTimeout(openTimer); clearTimeout(closeTimer); closeTimer = setTimeout(close, 450); }
 
   function sync(tab) {
+    tab = primaryOf(tab); /* legacy sim/gameplan tabs highlight Game Day only */
     var sec = sectionOf(tab);
     var menu = menuOf(tab);
     document.querySelectorAll("#hub-nav .hm-top").forEach(function (b) {
       var key = b.getAttribute("data-menu");
       var inMenu = key && (MENUS[key] || []).some(function (it) { return it[0] === tab; });
       var inSec = sec && b.getAttribute("data-section") === sec;
-      var homeish = key === "home" && (tab === "home" || tab === "sim");
+      var homeish = key === "home" && tab === "home";
       b.classList.toggle("on", !!(inMenu || inSec || homeish || b.getAttribute("data-tab") === tab || (menu && key === menu)));
     });
     ensureSections(tab);
   }
   function ensureSections(tab) {
+    tab = primaryOf(tab);
     var body = document.getElementById("hub-body");
     if (body) {
       var section = sectionOf(tab);

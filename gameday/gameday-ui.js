@@ -300,3 +300,77 @@
   root.AFAGameDayUI = ui;
   if (typeof module !== "undefined" && module.exports) module.exports = ui;
 })(typeof window !== "undefined" ? window : globalThis);
+
+
+/* ===== v0.1.64 One Game Day GameState — shared by scoreboard, drive chart,
+ * win probability, play cards and the pixel field. Standalone and unit-testable. */
+(function (root) {
+  "use strict";
+  var MODES = ["quick", "moments", "full"];
+  var MODE_LABELS = { quick: "Quick Sim", moments: "Key Moments", full: "Full Game" };
+  var PHASES = ["pregame", "live", "postgame"];
+  var cache = {};
+
+  function createGameState(game, meta) {
+    meta = meta || {};
+    var id = meta.key || (game ? game.home + "|" + game.away : "nogame");
+    if (cache[id]) return cache[id];
+    var gs = {
+      key: id,
+      phase: "pregame",
+      mode: MODES.indexOf(meta.mode) >= 0 ? meta.mode : "full",
+      home: meta.home || { abbr: game && game.home, id: game && game.home },
+      away: meta.away || { abbr: game && game.away, id: game && game.away },
+      userTeamId: meta.userTeamId || null,
+      plays: (meta.plays || []).slice(),
+      live: null,
+      pending: null,
+      final: !!(game && game.played),
+      injuries: [],
+      view: { scoreboard: null, drive: null, wp: null, playCards: null, pixel: null }
+    };
+    if (gs.final) gs.phase = "postgame";
+    cache[id] = gs;
+    return gs;
+  }
+  function resetCache() { cache = {}; }
+  function attachLive(gs, liveObj) { if (gs) { gs.live = liveObj; gs.pending = (liveObj && liveObj.pending) || null; } }
+  function syncFromPlays(gs, plays) { if (gs) gs.plays = (plays || []).slice(); }
+  function setPhase(gs, phase) { if (gs && PHASES.indexOf(phase) >= 0) gs.phase = phase; return gs && gs.phase; }
+  function phaseFor(gs) { return gs ? gs.phase : "pregame"; }
+  function applyPlay(gs, play) { if (gs && play) { gs.plays.push(play); gs.pending = play.pending || null; } return gs; }
+
+  /* Key Moments pauses: 4th down, two-point tries, red zone, late timeouts. */
+  function isKeyMoment(play) {
+    if (!play) return false;
+    if (play.pending) return true;
+    if (play.pat === "two" || play.twoPoint) return true;
+    if ((play.preYardline || 0) >= 80 && play.kind !== "kickoff") return true;
+    if (play.down === 4) return true;
+    var clock = play.clockBefore != null ? play.clockBefore : (play.clockAfter || 0);
+    var late = (play.quarter === 4 || play.quarter === 5) && clock <= 120;
+    if (late && (play.timeout || play.touchdown || play.fg)) return true;
+    return false;
+  }
+  function shouldPause(gs, nextPlay) { return !!(gs && gs.mode === "moments" && isKeyMoment(nextPlay)); }
+
+  /* Main button label by phase: Start Game -> Play / Next Drive -> Sim to End -> Continue. */
+  function mainLabel(phase, opts) {
+    opts = opts || {};
+    if (phase === "pregame") return "Start Game";
+    if (phase === "postgame") return "Continue";
+    if (opts.simToEnd) return "Sim to End";
+    if (opts.mode === "moments") return "Next Drive";
+    return "Next play";
+  }
+
+  var api = {
+    MODES: MODES, MODE_LABELS: MODE_LABELS, PHASES: PHASES,
+    createGameState: createGameState, resetCache: resetCache,
+    attachLive: attachLive, syncFromPlays: syncFromPlays,
+    setPhase: setPhase, phaseFor: phaseFor, applyPlay: applyPlay,
+    isKeyMoment: isKeyMoment, shouldPause: shouldPause, mainLabel: mainLabel
+  };
+  root.AFAGameDayUI = api;
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+})(typeof window !== "undefined" ? window : globalThis);
