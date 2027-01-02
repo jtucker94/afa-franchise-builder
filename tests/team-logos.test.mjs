@@ -53,6 +53,9 @@ check(L.safeHref("http://example.com") == null && L.safeHref("javascript:alert(1
 const css = fs.readFileSync(root + "css/style.css", "utf8") + fs.readFileSync(root + "css/mobile.css", "utf8");
 check(css.includes("prefers-reduced-motion") && css.includes("--rnt-bottom"), "ticker motion or mobile offset missing");
 check(css.includes("screen-hub-active") && css.includes("--mobile-tab-h"), "ticker is not lifted above the phone tab bar");
+check(css.includes("animation: rnt-marquee 180s linear infinite"), "ticker marquee was not slowed to 180s");
+check(css.includes(".real-news-ticker:not(.is-paused):not(.is-still) .rnt-track"), "ticker motion rule changed unexpectedly");
+check(css.includes(".real-news-ticker.is-paused .rnt-track { animation-play-state: paused; }"), "ticker pause no longer stops the marquee");
 check(!/aria-live/.test(fs.readFileSync(root + "js/news-ticker.js", "utf8")), "ticker announces continuously");
 
 if (failures.length) {

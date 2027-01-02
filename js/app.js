@@ -85,7 +85,7 @@
 
   function freshState() {
     return {
-      version: "0.1.60",
+      version: "0.1.64",
       phase: "menu",
       mode: null,
       userTeamId: null,
@@ -120,6 +120,7 @@
       stadiums: null,
       dynasty: null,
       philosophy: {},
+      teamBranding: {},
       chemistry: {},
       gamePlans: {},
       lastWatchedGame: null,
@@ -278,7 +279,8 @@
     });
     return AFADraft.clashesWithAny(p, owned);
   }
-  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.60";
+  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.64";
+  let lastSaveAt = 0;
   let saveTimer = null;
   let saveQueued = false;
   let saveFailToastShown = false;
@@ -312,13 +314,14 @@
     }
     return saved;
   }
+
   function save(opts) {
     const immediate = !opts || opts.immediate !== false;
     if (!immediate) {
       saveQueued = true;
       if (saveTimer) return;
       saveTimer = setTimeout(() => { saveTimer = null; if (saveQueued) save({ immediate: true }); }, 500);
-      return;
+      return true;
     }
     saveQueued = false;
     if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
@@ -332,9 +335,10 @@
       } catch (e) { /* player state stays on the live objects */ }
       if (Array.isArray(state.cpuLog) && state.cpuLog.length > 40) state.cpuLog = state.cpuLog.slice(-40);
       if (Array.isArray(state.leagueNews) && state.leagueNews.length > 40) state.leagueNews = state.leagueNews.slice(0, 40);
+      lastSaveAt = Math.max(Date.now(), lastSaveAt + 1);
       const payload = {
         version: APP_VERSION,
-        savedAt: Date.now(),
+        savedAt: lastSaveAt,
         state: state,
         ui: snapshotUi()
       };
@@ -346,34 +350,40 @@
         return v;
       });
       const manual = !!(opts && opts.manual);
+      const spot = opts && opts.manualSpot ? opts.manualSpot : null;
       const done = (ok) => {
-        if (ok) { saveFailToastShown = false; return; }
-        console.warn("AFA save failed");
-        if (!saveFailToastShown) {
-          saveFailToastShown = true;
-          try { toast("Save failed: browser storage is full. Progress since the last save may be lost."); } catch (e) {}
-        } else if (manual) {
-          try { toast("Save failed: browser storage is full. Progress since the last save may be lost."); } catch (e) {}
+        if (ok) {
+          saveFailToastShown = false;
+          if (manual) toast("Saved exactly here — " + (spot || describeSaveSpot()));
+          return true;
         }
+        console.warn("AFA save failed");
+        if (manual || !saveFailToastShown) {
+          saveFailToastShown = true;
+          try { toast("Save failed: browser storage is full or unavailable. Keep this page open and free device storage before retrying."); } catch (e) {}
+        }
+        return false;
       };
       if (window.AFASaveStore) {
-        AFASaveStore.writeRaw(activeSlot, raw, { quiet: !manual }).then(done).catch(() => done(false));
-      } else {
-        try { localStorage.setItem(slotKey(activeSlot), raw); done(true); }
-        catch (e) {
-          try {
-            const pruned = window.AFASaveStore ? JSON.stringify(AFASaveStore.prunePayload(compact)) : raw;
-            localStorage.setItem(slotKey(activeSlot), pruned);
-            done(true);
-          } catch (e2) { done(false); }
-        }
+        return AFASaveStore.writeRaw(activeSlot, raw, { quiet: !manual }).then(done).catch(() => done(false));
+      }
+      try { localStorage.setItem(slotKey(activeSlot), raw); return done(true); }
+      catch (e) {
+        try {
+          localStorage.setItem(slotKey(activeSlot), raw);
+          return done(true);
+        } catch (e2) { return done(false); }
       }
     } catch (e) { console.warn("AFA save error", e); }
+    return false;
   }
 
-  function load() {
+  async function load() {
     try {
       readActiveSlot();
+      if (window.AFASaveStore && AFASaveStore.hydrate) {
+        try { await AFASaveStore.hydrate(); } catch (e) { /* fall through to whatever the store can still read */ }
+      }
       let raw = readSlotRaw(activeSlot);
       if (!raw) return false;
       if (window.AFASaveStore && AFASaveStore.isPointer(raw)) return false;
@@ -401,6 +411,7 @@
       if (typeof state.useStatGrades !== "boolean") state.useStatGrades = true;
       if (!state.hooks) state.hooks = { stadiums: null, dynasty: null, gameday: null };
       if (!state.philosophy) state.philosophy = {};
+      if (!state.teamBranding || typeof state.teamBranding !== "object") state.teamBranding = {};
       if (!state.chemistry) state.chemistry = {};
       if (!state.gamePlans) state.gamePlans = {};
       if (!state.trainingFocus) state.trainingFocus = {};
@@ -441,6 +452,7 @@
       try { enforceUniquePlayers(); } catch (e) { console.warn("dedupe", e); }
       if (window.AFASaveStore && state.playerStats) state.playerStats = AFASaveStore.compactPlayerStats(state.playerStats);
       if (state.lastWatchedGame) state.lastWatchedGame = findSavedGame(state.lastWatchedGame);
+      try { lastSaveAt = Math.max(lastSaveAt, Number(parsed.savedAt) || 0); } catch (e) {}
       return true;
     } catch (e) {
       return false;
@@ -465,7 +477,8 @@
   }
 
   function manualSave() {
-    save({ manual: true });
+    const spot = describeSaveSpot();
+    const result = save({ manual: true, manualSpot: spot });
     if (window.AFAFeedback) AFAFeedback.tone(620, 0.07);
     const fab = $("btn-save-anywhere");
     if (fab) {
@@ -473,7 +486,6 @@
       void fab.offsetWidth;
       fab.classList.add("flash");
     }
-    toast("Saved exactly here — " + describeSaveSpot());
   }
 
   function hasProgress() {
@@ -569,7 +581,7 @@
     try { rec = (records()[team.id]) || rec; } catch (e) {}
     if (recEl) recEl.textContent = rec.w + "–" + rec.l + (rec.t ? "–" + rec.t : "");
     if (logo) {
-      if (team.logo) { logo.src = "logos/" + team.logo; logo.alt = ""; logo.hidden = false; }
+      if (team.logo) { logo.src = teamLogoSrc(team); logo.alt = ""; logo.hidden = false; }
       else logo.hidden = true;
     }
   }
@@ -578,7 +590,13 @@
     if (!window.AFATheme) return;
     const id = (ui && (ui.viewTeamId || (state && state.userTeamId))) || null;
     const team = id ? teamById(id) : null;
-    AFATheme.apply(team && team.primary && team.secondary && team.logo ? team : null);
+    if (!team || !team.primary || !team.secondary || !team.logo) { AFATheme.apply(null); return; }
+    const custom = teamBrand(team.id);
+    AFATheme.apply(Object.assign({}, team, {
+      primary: brandColor(team, "primary"),
+      secondary: brandColor(team, "secondary"),
+      logoData: safeBrandLogo(custom.logoData)
+    }));
   }
 
   function showScreen(id) {
@@ -827,9 +845,93 @@
 
   function logoImg(team, size) {
     const cls = "logo" + (size === "lg" ? " lg" : size === "sm" ? " sm" : "");
-    return '<img class="' + cls + '" data-peek-team="' + team.id + '" src="logos/' + team.logo + '" alt="' + displayName(team) +
+    return '<img class="' + cls + '" data-peek-team="' + team.id + '" src="' + teamLogoSrc(team) + '" alt="' + displayName(team) +
       '" loading="lazy" decoding="async" width="40" height="40" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'grid\'">' +
       '<div class="' + cls + ' fallback" data-peek-team="' + team.id + '" style="display:none;background:' + team.primary + '">' + team.abbr + '</div>';
+  }
+
+  function teamBrand(teamId) {
+    return state && state.teamBranding && state.teamBranding[teamId] && typeof state.teamBranding[teamId] === "object" ? state.teamBranding[teamId] : {};
+  }
+  function brandColor(team, key) {
+    const value = teamBrand(team.id)[key];
+    return /^#[0-9a-fA-F]{6}$/.test(String(value || "")) ? value : team[key];
+  }
+  function safeBrandLogo(value) {
+    const data = String(value || "");
+    return data.length <= 180000 && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(data) ? data : "";
+  }
+  function teamLogoSrc(team) {
+    return safeBrandLogo(teamBrand(team.id).logoData) || ("logos/" + team.logo);
+  }
+  function renderBrandingHTML(team) {
+    const primary = brandColor(team, "primary");
+    const secondary = brandColor(team, "secondary");
+    const uploaded = !!safeBrandLogo(teamBrand(team.id).logoData);
+    return `<div class="brand-editor">
+      <header class="brand-editor-head"><div><p class="eyebrow">Franchise identity</p><h1>Branding Studio</h1><p>Make ${displayName(team)} yours. Your palette and logo are saved with this franchise.</p></div>
+        <div class="brand-identity-preview" style="--preview-primary:${primary};--preview-secondary:${secondary}"><img id="brand-preview-logo" src="${teamLogoSrc(team)}" alt="${displayName(team)} logo"><strong>${displayName(team)}</strong><span>${team.abbr} · CLUB IDENTITY</span></div>
+      </header>
+      <div class="brand-editor-grid">
+        <section class="panel brand-editor-panel"><div class="panel-h"><strong>Color palette</strong><span>Live preview</span></div><div class="panel-b">
+          <p class="help">Choose the primary and secondary colors used for this team throughout the hub.</p>
+          <label class="brand-color-control"><span><strong>Primary</strong><small>Main identity color</small></span><input id="brand-color-primary" type="color" value="${primary}" aria-label="Primary team color"></label>
+          <label class="brand-color-control"><span><strong>Secondary</strong><small>Supporting color</small></span><input id="brand-color-secondary" type="color" value="${secondary}" aria-label="Secondary team color"></label>
+          <div class="brand-swatches"><span style="background:${primary}"></span><span style="background:${secondary}"></span><em>Preview palette</em></div>
+        </div></section>
+        <section class="panel brand-editor-panel"><div class="panel-h"><strong>Team logo</strong><span>${uploaded ? "Custom logo active" : "Original logo"}</span></div><div class="panel-b">
+          <div class="brand-upload-preview"><img id="brand-upload-preview" src="${teamLogoSrc(team)}" alt="Current team logo"><div><strong>${uploaded ? "Custom logo" : "Official club mark"}</strong><p class="help">PNG, JPEG, or WebP. The image is resized for the game and saved with your franchise.</p></div></div>
+          <input id="brand-logo-file" class="brand-file-input" type="file" accept="image/png,image/jpeg,image/webp" aria-label="Upload a custom team logo"><label class="btn brand-upload-label" for="brand-logo-file">Upload custom logo</label>
+          <button class="btn btn-ghost" id="brand-reset" type="button">Restore original branding</button>
+        </div></section>
+      </div>
+      <p class="brand-save-note" role="status">Changes save automatically to this franchise. Other teams keep their own identity.</p>
+    </div>`;
+  }
+  function bindBrandingEvents(team) {
+    const primary = $("brand-color-primary");
+    const secondary = $("brand-color-secondary");
+    function setColor(key, input) {
+      if (!input || !/^#[0-9a-fA-F]{6}$/.test(input.value)) return;
+      state.teamBranding = state.teamBranding || {};
+      state.teamBranding[team.id] = Object.assign({}, teamBrand(team.id), { [key]: input.value.toUpperCase() });
+      syncTeamTheme();
+      const preview = document.querySelector(".brand-identity-preview");
+      if (preview) preview.style.setProperty(key === "primary" ? "--preview-primary" : "--preview-secondary", input.value);
+      const swatches = document.querySelectorAll(".brand-swatches span");
+      if (swatches[key === "primary" ? 0 : 1]) swatches[key === "primary" ? 0 : 1].style.background = input.value;
+      save({ immediate: false });
+    }
+    if (primary) primary.addEventListener("input", () => setColor("primary", primary));
+    if (secondary) secondary.addEventListener("input", () => setColor("secondary", secondary));
+    const fileInput = $("brand-logo-file");
+    if (fileInput) fileInput.addEventListener("change", () => {
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      if (!/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > 5 * 1024 * 1024) { toast("Choose a PNG, JPEG, or WebP under 5 MB."); fileInput.value = ""; return; }
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const canvas = document.createElement("canvas"); canvas.width = 128; canvas.height = 128;
+        const ctx = canvas.getContext("2d");
+        const scale = Math.min(128 / img.naturalWidth, 128 / img.naturalHeight);
+        const w = Math.max(1, Math.round(img.naturalWidth * scale)); const h = Math.max(1, Math.round(img.naturalHeight * scale));
+        ctx.clearRect(0, 0, 128, 128); ctx.drawImage(img, (128 - w) / 2, (128 - h) / 2, w, h);
+        const logoData = safeBrandLogo(canvas.toDataURL("image/png"));
+        if (!logoData) { toast("That logo is too detailed to save. Try a simpler or smaller image."); return; }
+        state.teamBranding = state.teamBranding || {};
+        state.teamBranding[team.id] = Object.assign({}, teamBrand(team.id), { logoData });
+        save(); renderHub(); toast("Custom team logo saved.");
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); toast("That image could not be opened."); };
+      img.src = url;
+    });
+    const reset = $("brand-reset");
+    if (reset) reset.onclick = () => {
+      if (state.teamBranding) delete state.teamBranding[team.id];
+      save(); renderHub(); toast("Original team branding restored.");
+    };
   }
 
   function clubRecordLabel(teamId) {
@@ -1041,21 +1143,27 @@
     if (window.AFAFeedback) AFAFeedback.bind();
   }
 
+  let saveSlotSwitchQueue = Promise.resolve();
   function switchSaveSlot(slot) {
     const next = Math.max(1, Math.min(SLOT_COUNT, slot | 0));
-    if (next === activeSlot) return;
-    if (hasProgress() || readSlotRaw(activeSlot) || localStorage.getItem(slotKey(activeSlot))) save();
-    writeActiveSlot(next);
-    if (!load()) {
-      state = freshState();
-      try { seedGradesAndContracts(true); } catch (e) {}
-    }
-    toast("Now using save slot " + activeSlot + ".");
-    renderMenu();
+    saveSlotSwitchQueue = saveSlotSwitchQueue.catch(() => {}).then(async () => {
+      if (next === activeSlot) return;
+      if (hasProgress() || readSlotRaw(activeSlot) || localStorage.getItem(slotKey(activeSlot))) save();
+      if (window.AFASaveStore && AFASaveStore.flush) await AFASaveStore.flush();
+      writeActiveSlot(next);
+      if (!(await load())) {
+        state = freshState();
+        try { seedGradesAndContracts(true); } catch (e) {}
+      }
+      toast("Now using save slot " + activeSlot + ".");
+      renderMenu();
+    });
+    return saveSlotSwitchQueue;
   }
 
-  function backupCurrentSlot() {
+  async function backupCurrentSlot() {
     save({ manual: true });
+    if (window.AFASaveStore && AFASaveStore.flush) await AFASaveStore.flush();
     const raw = readSlotRaw(activeSlot);
     if (!raw || (window.AFASaveStore && AFASaveStore.isPointer(raw))) { toast("This slot is empty."); return; }
     const blob = new Blob([raw], { type: "application/json" });
@@ -1069,15 +1177,18 @@
   function restoreBackupFile(file) {
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       try {
         const parsed = JSON.parse(String(reader.result || ""));
         const saved = parsed && parsed.state ? parsed : (parsed && parsed.version ? { version: parsed.version, state: parsed } : null);
         if (!saved || !saved.state) throw new Error("bad file");
         const packed = JSON.stringify(saved.state ? saved : parsed);
-        if (window.AFASaveStore) AFASaveStore.writeRaw(activeSlot, packed, { quiet: false });
-        else localStorage.setItem(slotKey(activeSlot), packed);
-        if (!load()) throw new Error("could not load");
+        if (window.AFASaveStore) {
+          await AFASaveStore.writeRaw(activeSlot, packed, { quiet: false });
+        } else {
+          localStorage.setItem(slotKey(activeSlot), packed);
+        }
+        if (!(await load())) throw new Error("could not load");
         toast("Restored backup into slot " + activeSlot + ".");
         renderMenu();
       } catch (e) {
@@ -1313,16 +1424,16 @@
     state.phase = "coaches";
     save();
     showScreen("coaches");
-    if (state.mode === "single" && state.userTeamId) {
-      if (!ui.selectedTeam || (state.coachAssign[ui.selectedTeam] && !state.coachAssign[state.userTeamId])) {
-        if (!state.coachAssign[state.userTeamId]) ui.selectedTeam = state.userTeamId;
-      }
-      if (!ui.selectedTeam && !state.coachAssign[state.userTeamId]) ui.selectedTeam = state.userTeamId;
-    }
     const hired = assignedCount();
     const openRaw = openTeams();
     const single = state.mode === "single" && state.userTeamId;
     const userHired = single && !!state.coachAssign[state.userTeamId];
+    // In single-player mode the user's own desk is always the active target
+    // until that hire is made. A stale selectedTeam must never send the coach
+    // they picked (e.g. Sean McVay) to a different club.
+    if (single && !userHired) {
+      ui.selectedTeam = state.userTeamId;
+    }
     // Put the player's club first so the "do this now" desk is never buried under the other 31
     const open = openRaw.slice().sort((a, b) => {
       if (!single) return 0;
@@ -1395,7 +1506,12 @@
         strip.querySelectorAll(".hired-chip").forEach((el, i) => {
           el.onclick = () => {
             const tid = pairs[i].team.id;
+            if (single && tid === state.userTeamId) {
+              const cur = pairs[i].coach;
+              if (typeof window.confirm === "function" && !window.confirm("Release " + (cur ? cur.name : "your head coach") + " from " + displayName(pairs[i].team) + "?")) return;
+            }
             delete state.coachAssign[tid];
+            if (state.dynasty && state.dynasty.coaches) delete state.dynasty.coaches[tid];
             ui.selectedTeam = tid;
             ui.selectedCoach = null;
             save();
@@ -1432,9 +1548,15 @@
     }).join("") || `<p class="help" role="status">Every club has a head coach. The AFA Draft opens automatically.</p>`;
     grid.querySelectorAll("[data-team]").forEach((el) => {
       const activate = () => {
-        ui.selectedTeam = el.getAttribute("data-team");
-        if (ui.selectedCoach) tryAssign();
-        else renderCoaches();
+        const tid = el.getAttribute("data-team");
+        if (single && !userHired && tid !== state.userTeamId) {
+          toast("Hire your own club first — your desk is highlighted.");
+          ui.selectedTeam = state.userTeamId;
+          renderCoaches();
+          return;
+        }
+        ui.selectedTeam = tid;
+        renderCoaches();
       };
       el.onclick = activate;
       el.onkeydown = (ev) => {
@@ -1460,8 +1582,9 @@
       el.onclick = (ev) => {
         if (ev.target.closest("[data-hire]")) return;
         ui.selectedCoach = el.getAttribute("data-coach");
-        if (ui.selectedTeam) tryAssign();
-        else renderCoaches();
+        // Selecting a coach only highlights him. Hiring happens from the
+        // explicit Hire button so a click can never send him to a stale desk.
+        renderCoaches();
       };
     });
     list.querySelectorAll("[data-hire]").forEach((el) => {
@@ -1494,13 +1617,15 @@
         sim.setAttribute("data-mode", "next");
         sim.setAttribute("aria-label", "All coaches hired. Go to the AFA Draft");
       } else if (single) {
-        sim.textContent = othersOpen ? "Simulate the other 31" : "Simulate";
+        sim.textContent = !userHired ? "Hire your coach first" : (othersOpen ? "Simulate the other 31" : "Simulate");
         sim.classList.remove("next");
         sim.setAttribute("data-mode", "sim");
         if (!othersOpen && !state.coachAssign[state.userTeamId]) sim.textContent = "Simulate";
-        sim.setAttribute("aria-label", othersOpen
-          ? "Simulate: auto-hire head coaches for the other " + othersOpen + " open clubs"
-          : "Simulate remaining coach hires");
+        sim.setAttribute("aria-label", !userHired
+          ? "Hire your head coach first, then simulate the other clubs"
+          : othersOpen
+            ? "Simulate: auto-hire head coaches for the other " + othersOpen + " open clubs"
+            : "Simulate remaining coach hires");
       } else {
         sim.textContent = "Simulate";
         sim.classList.remove("next");
@@ -1522,13 +1647,31 @@
       lockCoaches();
       return;
     }
+    if (state.mode === "single" && state.userTeamId && !state.coachAssign[state.userTeamId]) {
+      ui.selectedTeam = state.userTeamId;
+      toast("Hire your head coach first — then simulate the other 31.");
+      renderCoaches();
+      return;
+    }
     simulateCoaches();
   }
 
   function tryAssign() {
     if (!ui.selectedTeam || !ui.selectedCoach) return;
+    if (state.mode === "single" && state.userTeamId) {
+      if (!state.coachAssign[state.userTeamId]) {
+        ui.selectedTeam = state.userTeamId;
+      } else if (ui.selectedTeam === state.userTeamId) {
+        toast("Your head coach is already set. Fire him from the Dynasty tab to open a search.");
+        return;
+      }
+    }
     const hiredTeam = ui.selectedTeam;
     const already = Object.entries(state.coachAssign).find(([, cid]) => cid === ui.selectedCoach);
+    if (already && state.mode === "single" && already[0] === state.userTeamId && hiredTeam !== state.userTeamId) {
+      toast("Your head coach is under contract. Fire him first to make a change.");
+      return;
+    }
     if (already && already[0] !== ui.selectedTeam) delete state.coachAssign[already[0]];
     state.coachAssign[ui.selectedTeam] = ui.selectedCoach;
     syncCoachToDynasty(ui.selectedTeam, ui.selectedCoach);
@@ -1556,6 +1699,10 @@
     if (!entries.length) { toast("Nothing to undo yet."); return; }
     let tid = ui.selectedTeam && state.coachAssign[ui.selectedTeam] ? ui.selectedTeam : null;
     if (!tid) tid = entries[entries.length - 1][0];
+    if (state.mode === "single" && tid === state.userTeamId) {
+      toast("Your head coach is locked in. Use Fire head coach in the Dynasty tab to make a change.");
+      return;
+    }
     const c = coachById(state.coachAssign[tid]);
     delete state.coachAssign[tid];
     if (state.dynasty && state.dynasty.coaches) delete state.dynasty.coaches[tid];
@@ -1567,12 +1714,20 @@
   }
 
   function simulateCoaches() {
+    if (state.mode === "single" && state.userTeamId && !state.coachAssign[state.userTeamId]) {
+      ui.selectedTeam = state.userTeamId;
+      toast("Hire your head coach first — then simulate the other 31.");
+      renderCoaches();
+      return;
+    }
     autoCoaches();
   }
 
   function assistCoach() {
     // Never overwrite an existing hire (fixes HC lock vs dynasty card drift)
-    if (!ui.selectedTeam || state.coachAssign[ui.selectedTeam]) {
+    if (state.mode === "single" && state.userTeamId && !state.coachAssign[state.userTeamId]) {
+      ui.selectedTeam = state.userTeamId;
+    } else if (!ui.selectedTeam || state.coachAssign[ui.selectedTeam]) {
       const open = TEAMS.find((t) => !state.coachAssign[t.id]);
       if (!open) { toast("Every sideline already has a head coach."); return; }
       ui.selectedTeam = open.id;
@@ -2875,6 +3030,7 @@
         year, wins: r.w, losses: r.l, ties: r.t,
         playoff: playoffResult(t.id),
         roster, coach: dynCoach(t.id),
+        protectCoach: t.id === state.userTeamId,
         seed: hashStr(t.id + ":" + year)
       });
       state.dynasty.teams[t.id] = out.franchise;
@@ -2907,6 +3063,7 @@
         }
         if (t.id === state.userTeamId) {
           delete state.coachAssign[t.id];
+          if (state.dynasty && state.dynasty.coaches) delete state.dynasty.coaches[t.id];
           toast("Your head coach is gone. Hire a replacement from the carousel.");
           return;
         }
@@ -4357,6 +4514,18 @@
     } catch (e) {}
   }
 
+  // Winless teams get a small pride/resilience boost late in the year so a
+  // bad season does not snowball into an unrealistic 0-17. This applies to
+  // every team, not just the user, and never guarantees a win.
+  function teamResilience(teamId, rec) {
+    const r = (rec && rec[teamId]) || { w: 0, l: 0, t: 0 };
+    const games = r.w + r.l + r.t;
+    if (games < 5) return 0;
+    if (r.w === 0) return Math.min(0.075, (games - 4) * 0.012);
+    if (r.w === 1 && games >= 9) return Math.min(0.035, (games - 8) * 0.006);
+    return 0;
+  }
+
   function simGame(g, opts) {
     opts = opts || {};
     ensureStadiums();
@@ -4384,6 +4553,8 @@
         rival: teamById(g.home).division === teamById(g.away).division,
         stakes: isPlayoff ? 0.85 : Math.min(1, state.week / SEASON_WEEKS),
         homeWinPct: gp ? (hr.w + hr.t / 2) / gp : 0.5,
+        homeResilience: teamResilience(g.home, rec),
+        awayResilience: teamResilience(g.away, rec),
         injuries: opts.injuries != null ? opts.injuries : true,
         timeline: wantTimeline && leagueMath().simSpeed < 2,
         playoff: isPlayoff,
@@ -4869,6 +5040,7 @@
     syncHubDraftTab();
 
     const vt = teamById(viewTeamId());
+    syncTeamTheme();
     bindTeamPeek();
     $("hub-team-select").innerHTML = TEAMS.map((t) =>
       `<option value="${t.id}" ${t.id === vt.id ? "selected" : ""}>${displayName(t)}</option>`
@@ -4895,12 +5067,19 @@
     else if (ui.hubTab === "roster") body.innerHTML = renderRosterHTML(vt);
     else if (ui.hubTab === "players") {
       body.innerHTML = '<div id="players-tab" style="height:75vh"><p class="help">Loading player careers…</p></div>';
+      const playersMount = document.getElementById("players-tab");
+      const canUpdatePlayersView = () => ui.hubTab === "players" && body === $("hub-body") && playersMount && playersMount.isConnected && body.contains(playersMount);
       const mountPlayers = () => {
+        if (!canUpdatePlayersView()) return;
         if (window.AFAPlayersTab) {
           try { AFAPlayersTab.mount("players-tab", state); } catch (e) { console.warn("players tab", e); }
-        } else body.innerHTML = '<p class="help">Players aren\'t available right now.</p>';
+        } else playersMount.innerHTML = '<p class="help">Players aren\'t available right now.</p>';
       };
-      if (window.AFALazy && AFALazy.careers) AFALazy.careers().then((ok) => { if (ok) mountPlayers(); else body.innerHTML = '<p class="help">Player careers stayed unloaded.</p>'; }).catch(() => mountPlayers());
+      if (window.AFALazy && AFALazy.careers) AFALazy.careers().then((ok) => {
+        if (!canUpdatePlayersView()) return;
+        if (ok) mountPlayers();
+        else playersMount.innerHTML = '<p class="help">Player careers stayed unloaded.</p>';
+      }).catch(() => mountPlayers());
       else mountPlayers();
     }
     else if (ui.hubTab === "lineup") body.innerHTML = renderHubLineupHTML(vt);
@@ -4923,10 +5102,12 @@
     else if (ui.hubTab === "offseason") body.innerHTML = renderOffseasonHTML();
     else if (ui.hubTab === "gameplan") body.innerHTML = gameplanHTML(vt);
     else if (ui.hubTab === "roles") body.innerHTML = rolesHTML(vt);
+    else if (ui.hubTab === "branding") body.innerHTML = renderBrandingHTML(vt);
     else if (ui.hubTab === "guide") body.innerHTML = guideHTML();
     else body.innerHTML = renderLeagueHomeHTML(vt);
 
     bindHubEvents();
+    if (ui.hubTab === "branding") bindBrandingEvents(vt);
     bindScoutHover(body);
     try { updateClubBar(); } catch (e) {}
   }
@@ -5389,6 +5570,9 @@
     const needs = teamNeeds(team.id);
     const needSet = {};
     needs.forEach((row) => { needSet[row.pos] = true; });
+    const boardKey = String(year) + ":" + team.id;
+    const watched = (state.prospectBoards && state.prospectBoards[boardKey]) || [];
+    const prospectRows = pool.slice(0, 32).map((p) => `<div class="btn-row"><span>${esc(p.name)} · ${esc(p.pos)}${p.college ? " · " + esc(p.college) : ""} · ${p.ovr || "—"}${needSet[p.pos] ? " · team need" : ""}</span><button type="button" class="btn btn-sm ${watched.includes(p.id) ? "btn-primary" : ""}" data-scout-watch="${p.id}" data-board-key="${boardKey}">${watched.includes(p.id) ? "Remove from board" : "Add to board"}</button></div>`).join("");
     const mock = pool.slice(0, 12).map((p) => `<li>${esc(p.name)} · ${esc(p.pos)}${p.college ? " · " + esc(p.college) : ""} · ${p.ovr || "—"}${needSet[p.pos] ? " · need" : ""}</li>`).join("");
     const needLine = needs.length ? needs.map((row) => row.pos + " (" + row.count + " on roster, starter " + (row.starter || "—") + ")").join("; ") : "No thin or low-rated position groups.";
     return `<div class="desk-page">
@@ -5396,6 +5580,9 @@
       <p>Team needs: ${esc(needLine)}</p>
       <section class="panel"><div class="panel-h"><strong>Mock draft</strong><span class="help">${policy === "generated" ? "Simulated" : "From the draft file"}</span></div>
       <div class="panel-b"><ol>${mock || "<li>No prospects on the board.</li>"}</ol>
+      <h3>Your prospect watchlist <span class="help">${watched.length} saved · progress stays with this franchise</span></h3>
+      <p class="help">Prioritize prospects by positional need, compare your shortlist with the simulated mock, then spend scout points in College Scouting to narrow ratings.</p>
+      ${(pool.length ? prospectRows : "<p>No prospects in this class.</p>")}
       <p class="help">Draft-day trades use the existing pick owners. Open Trade in the offseason to move a pick.</p>
       <div class="btn-row">
         <button type="button" class="btn" data-home-tab="college">College Scouting</button>
@@ -5426,7 +5613,22 @@
         <button type="button" class="btn" data-home-tab="signings">Free Agency</button>`;
     }
     if (stageId === "scout") {
-      return `<p>Scout the loaded class. Real prospects stay labeled from the draft file. Generated classes are labeled simulated.</p>
+      const year = typeof collegeYear === "function" ? collegeYear() : (state.draftYear || 2027);
+      const key = String(year) + ":" + team.id;
+      const watched = (state.prospectBoards && state.prospectBoards[key]) || [];
+      const needs = teamNeeds(team.id);
+      const focused = watched.filter((id) => { const p = playerById(id); return p && needs.some((n) => n.pos === p.pos); }).length;
+      const classPool = typeof prospectsForYear === "function" ? prospectsForYear(year) : [];
+      const classIds = new Set(classPool.map((p) => p.id));
+      const scouted = Object.keys(state.scoutSpend || {}).filter((id) => classIds.has(id) && (state.scoutSpend[id] || 0) > 0).length;
+      return `<p>Scout the loaded class. Real prospects stay labeled from the draft file. Generated classes are labeled simulated. Prospect board is saved with this franchise.</p>
+        <section class="panel"><div class="panel-h"><strong>Scouting objectives</strong><span class="help">${year} class</span></div><div class="panel-b">
+          <ul><li>${watched.length >= 5 ? "✓" : "○"} Build a five-player prospect watchlist — ${watched.length}/5</li>
+          <li>${focused >= 3 ? "✓" : "○"} Put three team-need prospects on your board — ${focused}/3</li>
+          <li>${scouted >= 3 ? "✓" : "○"} Spend scouting points on three prospects — ${scouted}/3</li>
+          <li>${classPool.length ? "✓" : "○"} Review a loaded draft class — ${classPool.length ? classPool.length + " available prospects" : "class unavailable"}</li></ul>
+          <p class="help">Use the Draft board to shortlist by position need, then enter College Scouting to narrow prospect rating ranges. Your board and scouting spend are preserved.</p>
+        </div></section>
         <button type="button" class="btn" data-home-tab="draftboard">Draft board</button>
         <button type="button" class="btn" data-home-tab="college">College Scouting</button>`;
     }
@@ -5656,39 +5858,54 @@
     const cities = window.AFA_TEAM_CITIES || {};
     const project = window.AFAMapProject;
     if (!project) return [];
+    const view = window.AFA_MAP_VIEW || { width: 900, height: 530 };
     const pins = TEAMS.map((club) => {
       const place = cities[club.id];
       if (!place) return null;
       const pt = project(place.lat, place.lon);
       return { club: club, place: place, x: pt.x, y: pt.y, alaska: !!pt.alaska };
     }).filter(Boolean);
-    for (let iter = 0; iter < 10; iter++) {
-      for (let i = 0; i < pins.length; i++) {
-        for (let j = i + 1; j < pins.length; j++) {
-          if (pins[i].alaska !== pins[j].alaska) continue;
-          const dx = pins[j].x - pins[i].x;
-          const dy = pins[j].y - pins[i].y;
-          const dist = Math.hypot(dx, dy) || 0.01;
-          const min = pins[i].alaska ? 40 : 34;
-          if (dist >= min) continue;
-          const push = (min - dist) / 2;
-          const ux = dx / dist;
-          const uy = dy / dist;
-          pins[i].x -= ux * push;
-          pins[i].y -= uy * push;
-          pins[j].x += ux * push;
-          pins[j].y += uy * push;
-        }
-      }
-    }
+    // Dots stay on the exact projected city. Only the abbreviation tags fan
+    // out, with leader lines back to the dot, so a crowded region stays usable.
+    const labelW = 36;
+    const labelH = 17;
+    const dotW = 8;
+    const dotH = 8;
+    const pad = 8;
+    const offsets = [
+      [0, -18], [28, -15], [28, 15], [0, 18], [-28, -15], [-28, 15],
+      [0, -33], [44, -25], [44, 25], [0, 33], [-44, -25], [-44, 25],
+      [0, -49], [60, -38], [60, 38], [0, 49], [-60, -38], [-60, 38],
+      [0, -67], [78, -52], [78, 52], [0, 67], [-78, -52], [-78, 52],
+      [0, -88], [98, -68], [98, 68], [0, 88], [-98, -68], [-98, 68]
+    ];
+    const overlap = (ax, ay, bx, by, w, h) => {
+      const ox = Math.min(ax + w / 2, bx + w / 2) - Math.max(ax - w / 2, bx - w / 2);
+      const oy = Math.min(ay + h / 2, by + h / 2) - Math.max(ay - h / 2, by - h / 2);
+      return Math.max(0, ox) * Math.max(0, oy);
+    };
     pins.forEach((pin) => {
-      if (pin.alaska) {
-        pin.x = Math.max(62, Math.min(220, pin.x));
-        pin.y = Math.max(448, Math.min(512, pin.y));
-      } else {
-        pin.x = Math.max(28, Math.min(910, pin.x));
-        pin.y = Math.max(28, Math.min(430, pin.y));
-      }
+      pin.near = Math.min(...pins.filter((other) => other !== pin).map((other) => Math.hypot(other.x - pin.x, other.y - pin.y)));
+    });
+    const order = pins.slice().sort((a, b) => (a.near - b.near) || (a.x - b.x));
+    const placed = [];
+    order.forEach((pin) => {
+      let best = null;
+      offsets.forEach((off, idx) => {
+        const lx = pin.x + off[0];
+        const ly = pin.y + off[1];
+        let score = (Math.hypot(off[0], off[1]) / 18) * 2 + idx * 0.02;
+        placed.forEach((other) => { score += overlap(lx, ly, other.x, other.y, labelW, labelH) * 80; });
+        pins.forEach((other) => {
+          if (other === pin) return;
+          score += overlap(lx, ly, other.x, other.y, dotW, dotH) * 120;
+        });
+        if (lx < labelW / 2 + pad || lx > view.width - labelW / 2 - pad || ly < labelH / 2 + pad || ly > view.height - labelH / 2 - pad) score += 10000;
+        if (!best || score < best.score) best = { x: lx, y: ly, score: score };
+      });
+      pin.lx = best.x;
+      pin.ly = best.y;
+      placed.push({ x: pin.lx, y: pin.ly });
     });
     return pins;
   }
@@ -5698,25 +5915,31 @@
     const project = window.AFAMapProject;
     if (!project) return "";
     const rec = records();
-    const pins = layoutMapPins().map((pin) => {
+    const pins = layoutMapPins();
+    const dots = pins.map((pin) => {
       const mine = pin.club.id === (team && team.id);
-      return `<button type="button" class="map-pin${mine ? " mine" : ""}" data-map-team="${pin.club.id}" style="left:${pin.x / 9.4}%;top:${pin.y / 5.4}%;--pin:${pin.club.primary}" title="${esc(displayName(pin.club) + " · " + pin.place.city + ", " + pin.place.state)}"><span>${esc(pin.club.abbr)}</span></button>`;
+      const title = displayName(pin.club) + " · " + pin.place.city + ", " + pin.place.state;
+      return `<button type="button" class="map-pin${mine ? " mine" : ""}" data-map-team="${pin.club.id}" style="left:${pin.x / 9}%;top:${pin.y / 5.3}%;--pin:${pin.club.primary}" title="${esc(title)}" aria-label="${esc(title)}"><span class="map-dot"></span></button>`;
     }).join("");
+    const tags = pins.map((pin) => {
+      const mine = pin.club.id === (team && team.id);
+      const ink = window.AFATheme && AFATheme.inkFor ? AFATheme.inkFor(pin.club.primary) : "#ffffff";
+      return `<button type="button" class="map-tag${mine ? " mine" : ""}" data-map-team="${pin.club.id}" tabindex="-1" aria-hidden="true" style="left:${pin.lx / 9}%;top:${pin.ly / 5.3}%;--pin:${pin.club.primary};--ink:${ink}">${esc(pin.club.abbr)}</button>`;
+    }).join("");
+    const leaders = pins.map((pin) => `<line x1="${pin.x.toFixed(1)}" y1="${pin.y.toFixed(1)}" x2="${pin.lx.toFixed(1)}" y2="${pin.ly.toFixed(1)}"/>`).join("");
     const selected = cities[team.id] || {};
     const row = rec[team.id] || { w: 0, l: 0, t: 0 };
     return `<section class="panel home-map" id="home-map">
       <div class="panel-h"><strong>AFA map</strong><span class="help">Real cities</span></div>
       <div class="panel-b">
-        <div class="usa-map" id="usa-map" role="img" aria-label="Map of AFA clubs at their real cities">
-          <svg viewBox="0 0 940 540" aria-hidden="true">
-            <path class="usa-land" d="M78 168 L118 92 L210 78 L318 86 L430 74 L548 92 L668 86 L792 118 L868 168 L892 230 L860 292 L812 338 L760 372 L690 404 L612 392 L548 418 L470 430 L392 412 L318 388 L248 402 L176 372 L118 318 L86 250 Z"/>
-            <rect class="usa-alaska" x="48" y="418" width="190" height="108" rx="10"/>
-            <text x="58" y="438" class="usa-label">Alaska</text>
-          </svg>
-          ${pins}
+        <div class="usa-map" id="usa-map" role="group" aria-label="Map of the United States with AFA clubs at their real cities">
+          <img class="usa-map-img" src="assets/usa-map.svg?v=083" alt="" aria-hidden="true">
+          <svg class="usa-map-lines" viewBox="0 0 900 530" preserveAspectRatio="none" aria-hidden="true">${leaders}</svg>
+          ${dots}
+          ${tags}
         </div>
         <p>${esc(displayName(team))} · ${esc(selected.city || team.city)}, ${esc(selected.state || "")} · ${row.w}–${row.l}${row.t ? "–" + row.t : ""}</p>
-        <p class="help">Pins mark each club's real city. Nearby pins shift a little so they stay tappable. Open a pin or a city row for that club's roster and team page. Records are simulated AFA results.</p>
+        <p class="help">Dots mark each club's exact city on the Albers USA map. Labels fan out to stay readable; open a dot or a city row for that club's roster and team page. Records are simulated AFA results.</p>
         <ul class="map-city-list">${TEAMS.map((club) => {
           const place = cities[club.id] || {};
           const recRow = rec[club.id] || { w: 0, l: 0, t: 0 };
@@ -5829,9 +6052,20 @@
     const report = opp ? AFAPhase5.scoutingReport(displayName(opp), rosterOf(opp.id), records()[opp.id]) : { text: "No upcoming game.", lean: "even" };
     const plan = state.weeklyPlan || { focus: "balanced", rest: false };
     const effect = AFAPhase5.gameplanEffect(plan, report.lean);
+    const weekKey = String(state.seasonYear || 2027) + ":" + String(state.week || 1) + ":" + team.id;
+    if (!state.weeklyPrep) state.weeklyPrep = {};
+    const prep = state.weeklyPrep[weekKey] || {};
+    const focusSet = !!(plan.week === state.week && plan.focus && AFAPhase5.FOCUS[plan.focus]);
+    const objectiveCount = (prep.reportReviewed ? 1 : 0) + (focusSet ? 1 : 0);
     const focuses = Object.keys(AFAPhase5.FOCUS).map((id) => `<button type="button" class="btn btn-sm ${plan.focus === id ? "btn-primary" : ""}" data-focus="${id}">${AFAPhase5.FOCUS[id].label}</button>`).join("");
     return `<div class="desk-page"><div class="madden-head"><h2>Weekly gameplan</h2><span class="help">Simulated</span></div>
       <p class="help">${esc(report.text)}</p>
+      <section class="panel"><div class="panel-h"><strong>Week ${state.week || 1} objectives</strong><span class="help">${objectiveCount}/2 preparation goals</span></div><div class="panel-b">
+        <p>${prep.reportReviewed ? "✓" : "○"} Review the opponent scouting report</p>
+        <button type="button" class="btn btn-sm ${prep.reportReviewed ? "btn-primary" : ""}" id="btn-weekly-review">${prep.reportReviewed ? "Report reviewed" : "Mark report reviewed"}</button>
+        <p>${focusSet ? "✓" : "○"} Set a matchup-specific gameplan focus (any focus is valid)</p>
+        <p class="help">Goals are saved per team and week. After preparation, play or simulate the matchup to see how the plan performs.</p>
+      </div></section>
       <div class="btn-row">${focuses}</div>
       <p>${esc((AFAPhase5.FOCUS[plan.focus] || AFAPhase5.FOCUS.balanced).note)}</p>
       <button type="button" class="btn ${plan.rest ? "btn-primary" : ""}" id="btn-rest-starters">${plan.rest ? "Starters resting" : "Rest starters"}</button>
@@ -5962,15 +6196,20 @@
     const avail = (window.AFACoaches && AFACoaches.availableCoaches)
       ? AFACoaches.availableCoaches(employed, state.coachPool || []).slice(0, 8)
       : (state.coachPool || []).slice(0, 8);
+    const isUserTeam = team.id === state.userTeamId;
+    const hasCoach = isUserTeam && !!coach;
+    const fireAction = hasCoach
+      ? `<div style="margin-top:8px"><button class="btn btn-sm" data-fire-coach="1" type="button">Fire head coach</button> <span class="help">Opens the interview board.</span></div>`
+      : "";
     const interview = `<div class="panel" style="margin-top:12px"><div class="panel-h"><strong>Coaching carousel · interview board</strong><span class="help">${(state.coachPool || []).length} FA HCs</span></div>
       <div class="panel-b" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px">
         ${avail.map((c) => `<div class="dyn-card" style="padding:10px">
           <strong>${c.name}</strong>${c.generated || c.simulated ? " · Simulated coach" : ""} <span class="help">OVR ${c.ovr} · age ${c.age || "?"}</span>
           <div class="help">${c.offScheme || ""} / ${c.defScheme || ""}</div>
           <div class="help">Pass ${c.tendencies && c.tendencies.passRate != null ? Math.round(c.tendencies.passRate * 100) + "%" : "—"} · 4th ${c.tendencies && c.tendencies.goRate4th != null ? Math.round(c.tendencies.goRate4th * 100) + "%" : "—"}</div>
-          <button class="btn btn-sm btn-primary" data-interview-hire="${c.id}" ${team.id !== state.userTeamId ? "disabled" : ""}>Interview & hire</button>
+          <button class="btn btn-sm btn-primary" data-interview-hire="${c.id}" ${team.id !== state.userTeamId || hasCoach ? "disabled" : ""}>Interview & hire</button>
         </div>`).join("") || "<p class='help'>Pool empty — refreshes next offseason.</p>"}
-      </div></div>`;
+      </div>${hasCoach ? `<p class="help" style="margin:8px 12px 12px">You already have a head coach. To interview and hire someone else, fire your current coach first.</p>${fireAction}` : ""}</div>`;
     return `<div class="hub-dynasty">${AFADynasty.ui.dashboardHTML(fr, coach)}${interview}</div>`;
   }
 
@@ -6034,7 +6273,7 @@
   function finishLiveWithStaff() {
     if (!liveWatch) return null;
     let guard = 0;
-    while (liveWatch && !liveWatch.live.done && guard++ < 120) {
+    while (liveWatch && !liveWatch.live.done && guard++ < 600) {
       if (liveWatch.live.pending) liveWatch.live.decide(null);
       else liveWatch.live.advance();
     }
@@ -6063,8 +6302,11 @@
       rival: teamById(g.home).division === teamById(g.away).division,
       stakes: g.playoff ? 0.85 : Math.min(1, state.week / SEASON_WEEKS),
       homeWinPct: gp ? (hr.w + hr.t / 2) / gp : 0.5,
+      homeResilience: teamResilience(g.home, rec),
+      awayResilience: teamResilience(g.away, rec),
       injuries: true,
       coachSide: coachSideForGame(g),
+      manualPlayCalling: true,
       fourthDefault: g.coachCalls && g.coachCalls.fourthDefault,
       patDefault: g.coachCalls && g.coachCalls.patDefault
     });
@@ -6077,9 +6319,11 @@
 
   function decideLive(choice) {
     if (!liveWatch || !liveWatch.live.pending) { toast("No coaching decision is waiting."); return; }
+    const game = liveWatch.game;
     liveWatch.live.decide(choice);
     if (liveWatch.live.done) finishLiveWatch();
     else syncLiveGameView(liveWatch.game, liveWatch.live);
+    ui.liveCursor = livePlaysFor(game).length;
     renderHub();
   }
 
@@ -6263,6 +6507,8 @@
       } else if (pending && pending.kind === "pat") {
         buttons = `<button class="btn btn-sm btn-primary" data-live-pat="kick" type="button">Kick PAT</button>
           <button class="btn btn-sm" data-live-pat="two" type="button">Try 2</button>`;
+      } else if (pending && pending.kind === "playcall") {
+        buttons = `<span class="help">Choose a play in the on-field playbook.</span>`;
       } else {
         buttons = `<button class="btn btn-sm" data-live-continue type="button">Continue</button>`;
       }
@@ -6270,7 +6516,7 @@
       const opp = liveGame ? (liveGame.home === (state.userTeamId || team.id) ? teamById(liveGame.away) : teamById(liveGame.home)) : null;
       return `<section class="panel coach-calls live-coach"><div class="panel-h"><strong>${opp ? esc(displayName(opp)) : "On the sideline"} · ${liveGame ? ((liveGame.as || 0) + "–" + (liveGame.hs || 0)) : ""}</strong><span class="help">Q${sit.quarter || 1} · Simulated</span></div>
         <div class="panel-b">
-          <p class="help">${esc(label)} · ${pending ? (pending.kind === "pat" ? "Touchdown. Choose the try." : "Fourth down. Choose the call.") : "Game in progress."}</p>
+          <p class="help">${esc(label)} · ${pending ? (pending.kind === "pat" ? "Touchdown. Choose the try." : pending.kind === "playcall" ? "Choose the next offensive or defensive play." : "Fourth down. Choose the call.") : "Game in progress."}</p>
           <div class="btn-row">${buttons}
             <button class="btn btn-sm" data-live-timeout type="button">Timeout</button>
             ${liveCallAllowed("spike", sit) ? `<button class="btn btn-sm" data-live-spike type="button">Spike</button>` : ""}
@@ -6318,6 +6564,8 @@
     const cursor = liveCursorFor(g, plays);
     const shown = AFALiveGame.visiblePlays(plays, cursor);
     const liveSit = liveWatch && liveWatch.game === g && cursor >= plays.length ? liveWatch.live.situation : null;
+    const livePending = liveWatch && liveWatch.game === g && liveWatch.live.pending && liveWatch.live.pending.kind === "playcall"
+      ? liveWatch.live.pending : null;
     const week = (state.schedule || [])[Math.max(0, (state.week || 1) - 1)] || [];
     return AFALiveGame.render({
       game: g,
@@ -6325,6 +6573,8 @@
       away: teamById(g.away),
       plays: shown,
       liveSit: liveSit,
+      pendingCall: livePending,
+      coachSide: coachSideForGame(g),
       records: records(),
       weekGames: week,
       teamById: teamById,
@@ -7169,11 +7419,6 @@
     document.querySelectorAll("[data-map-team]").forEach((b) => {
       b.onclick = (ev) => {
         ev.stopPropagation();
-        const map = $("usa-map");
-        if (map && ev && Number.isFinite(ev.clientX)) {
-          map.onclick(ev);
-          return;
-        }
         openMapTeam(b.getAttribute("data-map-team"));
       };
     });
@@ -7203,6 +7448,30 @@
         renderHub();
       };
     });
+    document.querySelectorAll("[data-scout-watch]").forEach((b) => {
+      b.onclick = () => {
+        const key = b.getAttribute("data-board-key");
+        const id = b.getAttribute("data-scout-watch");
+        if (!state.prospectBoards) state.prospectBoards = {};
+        if (!state.prospectBoards[key]) state.prospectBoards[key] = [];
+        const board = state.prospectBoards[key];
+        const i = board.indexOf(id);
+        if (i >= 0) board.splice(i, 1);
+        else board.push(id);
+        save();
+        renderHub();
+      };
+    });
+    const weeklyReview = $("btn-weekly-review");
+    if (weeklyReview) weeklyReview.onclick = () => {
+      const tid = viewTeamId();
+      const key = String(state.seasonYear || 2027) + ":" + String(state.week || 1) + ":" + tid;
+      if (!state.weeklyPrep) state.weeklyPrep = {};
+      if (!state.weeklyPrep[key]) state.weeklyPrep[key] = {};
+      state.weeklyPrep[key].reportReviewed = !state.weeklyPrep[key].reportReviewed;
+      save();
+      renderHub();
+    };
     const lineupToggle = $("lineup-side-toggle");
     if (lineupToggle) {
       lineupToggle.querySelectorAll("[data-side]").forEach((b) => {
@@ -7272,6 +7541,15 @@
     document.querySelectorAll("[data-live-pat]").forEach((b) => {
       b.onclick = () => decideLive(b.getAttribute("data-live-pat"));
     });
+    document.querySelectorAll("[data-live-call]").forEach((b) => {
+      b.onclick = () => {
+        const offense = b.getAttribute("data-live-side") === "offense";
+        const choice = {};
+        choice[offense ? "off" : "def"] = b.getAttribute("data-live-call-name");
+        if (offense) choice.playbookId = b.getAttribute("data-live-playbook");
+        decideLive(choice);
+      };
+    });
     const liveGo = document.querySelector("[data-live-continue]");
     if (liveGo) liveGo.onclick = () => {
       if (!liveWatch) return;
@@ -7335,6 +7613,10 @@
         const id = b.getAttribute("data-interview-hire");
         const cand = (state.coachPool || []).find((c) => c.id === id);
         if (!cand || !state.userTeamId) return;
+        if (state.coachAssign[state.userTeamId] || dynCoach(state.userTeamId)) {
+          toast("You already have a head coach. Fire him first to interview replacements.");
+          return;
+        }
         const prev = dynCoach(state.userTeamId);
         syncCoachToDynasty(state.userTeamId, cand);
         state.coachPool = (state.coachPool || []).filter((c) => c.id !== id);
@@ -7342,6 +7624,22 @@
           try { AFAStadiums.fanEvent(state.stadiums[state.userTeamId], "coachFired"); } catch (e) {}
         }
         toast("Hired " + cand.name + " after interview.");
+        save(); renderHub();
+      };
+    });
+    document.querySelectorAll("[data-fire-coach]").forEach((b) => {
+      b.onclick = () => {
+        if (!state.userTeamId) return;
+        const cur = dynCoach(state.userTeamId);
+        if (!cur) return;
+        if (typeof window.confirm === "function" && !window.confirm("Fire " + cur.name + "? This opens the coaching carousel.")) return;
+        delete state.coachAssign[state.userTeamId];
+        if (state.dynasty && state.dynasty.coaches) delete state.dynasty.coaches[state.userTeamId];
+        state.coachPool = (state.coachPool || []).concat([cur]);
+        if (window.AFAStadiums && state.stadiums && state.stadiums[state.userTeamId]) {
+          try { AFAStadiums.fanEvent(state.stadiums[state.userTeamId], "coachFired"); } catch (e) {}
+        }
+        toast("Your head coach is gone. Hire a replacement from the carousel.");
         save(); renderHub();
       };
     });
@@ -8531,6 +8829,12 @@
     }
 
     if ($("btn-sim-coaches")) $("btn-sim-coaches").onclick = () => {
+      if (state.mode === "single" && state.userTeamId && !state.coachAssign[state.userTeamId]) {
+        ui.selectedTeam = state.userTeamId;
+        toast("Hire your head coach first — then simulate the other 31.");
+        renderCoaches();
+        return;
+      }
       if (!window.confirm("Fill every open coaching desk automatically?")) return;
       coachFooterAction();
     };
@@ -8572,7 +8876,14 @@
     renderDraft();
   }
 
-  function finishInit() {
+  async function init() {
+    registerCollegeProspects();
+    readActiveSlot();
+    if (window.AFAFeedback) AFAFeedback.bind();
+    if (!(await load())) {
+      state = freshState();
+      try { seedGradesAndContracts(true); } catch (e) { console.warn("seed fresh", e); }
+    }
     try { ensureStadiums(); ensureDynasty(); } catch (e) { console.warn("module init", e); }
     bindChrome();
     try {
@@ -8608,24 +8919,6 @@
     if (state.pendingShare && !hasProgress()) {
       const parsed = state.pendingShare;
       setTimeout(() => applyShareCode(AFALeagueSettings.shareCode({ seed: parsed.seed, preset: parsed.preset, challenge: parsed.challenge }, parsed.teamId)), 400);
-    }
-  }
-
-  function init() {
-    registerCollegeProspects();
-    readActiveSlot();
-    if (window.AFAFeedback) AFAFeedback.bind();
-    const boot = () => {
-      if (!load()) {
-        state = freshState();
-        try { seedGradesAndContracts(true); } catch (e) { console.warn("seed fresh", e); }
-      }
-      finishInit();
-    };
-    if (window.AFASaveStore && AFASaveStore.hydrate) {
-      AFASaveStore.hydrate().then(boot).catch(boot);
-    } else {
-      boot();
     }
   }
 

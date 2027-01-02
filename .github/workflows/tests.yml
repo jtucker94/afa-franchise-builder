@@ -21,12 +21,16 @@ jobs:
         run: node tests/sideline.test.mjs
       - name: Playtest fixes
         run: node tests/playtest-fixes.test.mjs
+      - name: USA map
+        run: node tests/usa-map.test.mjs
       - name: News schedule
         run: node tests/news-and-schedule.test.mjs
       - name: Players and leagues
         run: node tests/workspace.test.mjs
       - name: Team logos
         run: node tests/team-logos.test.mjs
+      - name: Team branding
+        run: node tests/team-branding.test.mjs
       - name: Real availability
         run: node tests/real-status.test.mjs
       - name: League scouting
@@ -53,5 +57,9 @@ jobs:
         run: node tests/phase5-remainder.test.mjs
       - name: Live game view
         run: node tests/live-game.test.mjs
+      - name: Stadium preview
+        run: node tests/stadium-preview.test.mjs
+      - name: Franchise objectives
+        run: node tests/franchise-objectives.test.mjs
       - name: Save store
         run: node tests/save-store.test.mjs

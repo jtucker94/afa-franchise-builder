@@ -27,44 +27,53 @@ function makeLocalStorage() {
 }
 
 function makeIndexedDB() {
-  const data = new Map();
-  const db = {
-    objectStoreNames: { contains: (name) => name === "saves" },
-    createObjectStore() {},
-    transaction() {
-      const tx = {
-        objectStore() {
-          return {
-            get(key) {
-              const req = { result: undefined, onsuccess: null, onerror: null };
-              queueMicrotask(() => { req.result = data.has(key) ? data.get(key) : undefined; if (req.onsuccess) req.onsuccess(); });
-              return req;
-            },
-            put(value, key) {
-              data.set(key, value);
-              const req = { onsuccess: null, onerror: null };
-              queueMicrotask(() => { if (req.onsuccess) req.onsuccess(); });
-              return req;
-            },
-            delete(key) {
-              data.delete(key);
-              const req = { onsuccess: null, onerror: null };
-              queueMicrotask(() => { if (req.onsuccess) req.onsuccess(); });
-              return req;
-            }
-          };
-        },
-        oncomplete: null,
-        onerror: null,
-        onabort: null
-      };
-      queueMicrotask(() => { if (tx.oncomplete) tx.oncomplete(); });
-      return tx;
-    }
-  };
+  const databases = new Map();
+  function dbFor(name) {
+    if (!databases.has(name)) databases.set(name, new Map());
+    const data = databases.get(name);
+    const stores = new Set(name === "afa-franchise-save-backup-v1" ? ["slots"] : ["saves"]);
+    return {
+      data,
+      objectStoreNames: { contains: (store) => stores.has(store) },
+      createObjectStore(store) { stores.add(store); },
+      transaction() {
+        const tx = {
+          objectStore() {
+            return {
+              get(key) {
+                const req = { result: undefined, onsuccess: null, onerror: null };
+                queueMicrotask(() => { req.result = data.has(key) ? data.get(key) : undefined; if (req.onsuccess) req.onsuccess(); });
+                return req;
+              },
+              put(value, key) {
+                const id = key != null ? key : value && value.key;
+                data.set(id, value);
+                const req = { onsuccess: null, onerror: null };
+                queueMicrotask(() => { if (req.onsuccess) req.onsuccess(); });
+                return req;
+              },
+              delete(key) {
+                data.delete(key);
+                const req = { onsuccess: null, onerror: null };
+                queueMicrotask(() => { if (req.onsuccess) req.onsuccess(); });
+                return req;
+              }
+            };
+          },
+          oncomplete: null,
+          onerror: null,
+          onabort: null
+        };
+        queueMicrotask(() => { if (tx.oncomplete) tx.oncomplete(); });
+        return tx;
+      }
+    };
+  }
   return {
-    data,
-    open() {
+    databases,
+    data: dbFor("afa-gm-franchise-builder-idb").data,
+    open(name) {
+      const db = dbFor(name || "afa-gm-franchise-builder-idb");
       const req = { result: db, onsuccess: null, onerror: null, onupgradeneeded: null };
       queueMicrotask(() => {
         if (req.onupgradeneeded) req.onupgradeneeded();
@@ -94,9 +103,9 @@ const brand = fs.readFileSync(root + "js/brand.js", "utf8");
 const sw = fs.readFileSync(root + "sw.js", "utf8");
 const index = fs.readFileSync(root + "index.html", "utf8");
 check(app.includes('const STORAGE = "afa-gm-franchise-builder-v029"'), "slot 1 save key changed");
-check(brand.includes('VERSION: "0.1.60"'), "brand version is not 0.1.60");
-check(sw.includes('SW_VERSION = "v071"'), "service worker is not v071");
-check(index.includes("js/save-store.js?v=071"), "save store is not loaded");
+check(brand.includes('VERSION: "0.1.64"'), "brand version is not 0.1.64");
+check(sw.includes('SW_VERSION = "v83"'), "service worker is not v83");
+check(index.includes("js/save-store.js?v=083"), "save store is not loaded");
 check(app.includes("AFASaveStore.compactPayload") && app.includes("AFASaveStore.hydrate"), "app does not use the save store");
 
 const storeSandbox = loadStore();
@@ -288,6 +297,49 @@ check(!migrated.state.schedule[0][0].pbp && !migrated.state.schedule[0][0].timel
 const pointer = mig.localStorage.getItem("afa-gm-franchise-builder-v029");
 check(mig.AFASaveStore.isPointer(pointer), "localStorage was not reduced to a pointer after IndexedDB verified the save");
 check(JSON.parse(pointer).userTeamId === "hart" && JSON.parse(pointer).week === 4, "pointer lost slot summary fields");
+
+// Main's backup database migrates into the unified store, and new franchise fields survive.
+const backup = loadStore();
+const backupSave = {
+  version: "0.1.63",
+  savedAt: 40,
+  state: {
+    version: "0.1.63",
+    phase: "hub",
+    mode: "single",
+    userTeamId: "hart",
+    week: 6,
+    seasonDone: false,
+    rosters: { hart: AFA.PLAYERS.slice(0, 53).map((p) => p.id) },
+    schedule: [[{ home: "hart", away: "syr", played: true, hs: 27, as: 20 }]],
+    weeklyPrep: { "2027:6:hart": { reportReviewed: true } },
+    prospectBoards: { "2027:hart": [AFA.PLAYERS[0].id] },
+    stadiums: { hart: { teamId: "hart", lighting: "night", roof: "open", ticketPrice: 92 } },
+    ownerGoals: { hart: { wins: 9 } }
+  },
+  ui: { hubTab: "home" }
+};
+const backupRaw = JSON.stringify(backupSave);
+backup.indexedDB.open("afa-franchise-save-backup-v1");
+await new Promise((resolve) => queueMicrotask(resolve));
+backup.indexedDB.databases.get("afa-franchise-save-backup-v1").set("afa-gm-franchise-builder-v029", {
+  key: "afa-gm-franchise-builder-v029",
+  raw: backupRaw,
+  savedAt: 40
+});
+await backup.AFASaveStore.hydrate();
+const backupMigrated = backup.AFASaveStore.parseSave(backup.indexedDB.data.get("afa-gm-franchise-builder-v029"));
+check(backupMigrated && backupMigrated.state.week === 6 && backupMigrated.state.rosters.hart.length === 53, "backup database save did not migrate");
+check(backupMigrated.state.schedule[0][0].hs === 27, "backup migration lost the score");
+check(backupMigrated.state.weeklyPrep["2027:6:hart"].reportReviewed === true, "weekly objectives were dropped");
+check(backupMigrated.state.prospectBoards["2027:hart"][0] === AFA.PLAYERS[0].id, "prospect board was dropped");
+check(backupMigrated.state.stadiums.hart.lighting === "night" && backupMigrated.state.stadiums.hart.ticketPrice === 92, "stadium lighting or realism fields were dropped");
+check(backupMigrated.state.ownerGoals.hart.wins === 9, "owner goals were dropped");
+check(!backup.indexedDB.databases.get("afa-franchise-save-backup-v1").has("afa-gm-franchise-builder-v029"), "backup database copy was removed before a matching read-back");
+check(backup.AFASaveStore.isPointer(backup.localStorage.getItem("afa-gm-franchise-builder-v029")), "backup migration did not leave a localStorage pointer");
+
+const kept = S.compactPayload(backupSave);
+check(kept.state.weeklyPrep["2027:6:hart"].reportReviewed && kept.state.stadiums.hart.lighting === "night", "compact save dropped objectives or lighting");
 
 // If IndexedDB cannot confirm the write, the original localStorage copy stays.
 const fail = loadStore();

@@ -9,14 +9,14 @@
   "use strict";
   var MENUS = {
     home: [["home", "Home"], ["sim", "Play Week"], ["act:sim", "Simulate"], ["act:save", "Save"], ["act:reset", "Reset save"]],
-    team: [["culture", "Overview"], ["club", "Team page"], ["develop", "Development"], ["morale", "Locker room"], ["contracts", "Contracts"], ["injuries", "Injuries"], ["roles", "Roles"], ["stadium", "Stadium"], ["dynasty", "Dynasty"]],
+    team: [["culture", "Overview"], ["club", "Team page"], ["branding", "Branding"], ["develop", "Development"], ["morale", "Locker room"], ["contracts", "Contracts"], ["injuries", "Injuries"], ["roles", "Roles"], ["stadium", "Stadium"], ["dynasty", "Dynasty"]],
     schedule: [["slate", "Schedule"], ["sim", "Play Week"], ["gameplan", "Gameplan"], ["gameday", "Game Day"]],
     league: [["standings", "Standings"], ["leaders", "Leaders"], ["history", "History"], ["playoffs", "Playoffs"], ["draftboard", "Draft board"], ["offseason", "Offseason"], ["players", "Players"], ["signings", "Free Agency"], ["college", "College Scouting"], ["guide", "Guide"]],
     roster: [["roster", "Roster"], ["lineup", "Depth Chart"], ["trades", "Trade"]]
   };
   // Pages reached from a top tab's page through its section buttons.
   var SECTIONS = {
-    team: { top: "culture", items: [["culture", "Overview"], ["club", "Team page"], ["develop", "Development"], ["morale", "Locker room"], ["contracts", "Contracts"], ["injuries", "Injuries"], ["roles", "Roles"], ["stadium", "Stadium"], ["dynasty", "Dynasty"]] },
+    team: { top: "culture", items: [["culture", "Overview"], ["club", "Team page"], ["branding", "Branding"], ["develop", "Development"], ["morale", "Locker room"], ["contracts", "Contracts"], ["injuries", "Injuries"], ["roles", "Roles"], ["stadium", "Stadium"], ["dynasty", "Dynasty"]] },
     schedule: { top: "slate", items: [["slate", "Schedule"], ["sim", "Play Week"], ["gameplan", "Gameplan"], ["gameday", "Game Day"]] },
     league: { top: "standings", items: [["standings", "Standings"], ["leaders", "Leaders"], ["history", "History"], ["playoffs", "Playoffs"], ["draftboard", "Draft board"], ["offseason", "Offseason"], ["players", "Players"], ["signings", "Free Agency"], ["college", "College Scouting"], ["guide", "Guide"]] }
   };
@@ -31,7 +31,7 @@
   function sectionBar(tab) {
     var key = sectionOf(tab);
     if (!key) return "";
-    return '<nav class="sec-links" aria-label="Section">' + SECTIONS[key].items.map(function (it) {
+    return '<nav class="sec-links" aria-label="Section" data-section="' + key + '">' + SECTIONS[key].items.map(function (it) {
       return '<button type="button" class="hm-sub' + (it[0] === tab ? " on" : "") + '" data-go="' + it[0] + '">' + it[1] + "</button>";
     }).join("") + "</nav>";
   }
@@ -112,12 +112,14 @@
     panel.hidden = false;
     place();
   }
-  function close() {
+  function close(restoreFocus) {
+    var returnFocusTo = anchor;
     clearTimeout(closeTimer);
     clearTimeout(openTimer);
     if (panel) panel.hidden = true;
     document.querySelectorAll("#hub-nav [data-menu]").forEach(function (b) { b.setAttribute("aria-expanded", "false"); });
     openKey = null; anchor = null;
+    if (restoreFocus && returnFocusTo && typeof returnFocusTo.focus === "function") returnFocusTo.focus();
   }
   function scheduleClose() { clearTimeout(openTimer); clearTimeout(closeTimer); closeTimer = setTimeout(close, 450); }
 
@@ -135,10 +137,19 @@
   }
   function ensureSections(tab) {
     var body = document.getElementById("hub-body");
-    if (body && !body.querySelector(":scope > .sec-links")) {
-      var html = sectionBar(tab);
-      if (html) {
-        body.insertAdjacentHTML("afterbegin", html);
+    if (body) {
+      var section = sectionOf(tab);
+      var existing = body.querySelector(":scope > .sec-links");
+      if (!section) {
+        if (existing) existing.remove();
+      } else if (!existing || existing.getAttribute("data-section") !== section) {
+        if (existing) existing.remove();
+        var html = sectionBar(tab);
+        if (html) body.insertAdjacentHTML("afterbegin", html);
+      } else {
+        existing.querySelectorAll("[data-go]").forEach(function (b) {
+          b.classList.toggle("on", b.getAttribute("data-go") === tab);
+        });
       }
     }
     if (panel && !panel.hidden) {
@@ -209,7 +220,7 @@
       if (moved < 12) close();
     }, true);
     document.addEventListener("pointercancel", function () { downAt = null; }, true);
-    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && panel && !panel.hidden) { close(); if (anchor) anchor.focus(); } });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && panel && !panel.hidden) { e.preventDefault(); close(true); } });
     W.addEventListener("scroll", place, { passive: true, capture: true });
     W.addEventListener("resize", place);
   }

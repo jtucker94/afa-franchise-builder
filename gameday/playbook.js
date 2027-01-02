@@ -80,6 +80,19 @@
   var custom = [];
   function hash(s) { var h = 2166136261; s = String(s); for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
   function all() { return PLAYS.concat(custom); }
+  var OFF_CALLS = {
+    pa_post: "play_action", slant_flat: "slant_flat", four_verts: "fade",
+    inside_zone: "power", power_o: "draw", toss_sweep: "outside_zone"
+  };
+  var DEFENSE_PLAYS = [
+    { id: "cover3", name: "Cover 3 Sky", call: "cover3", description: "Balanced zone; protect deep thirds." },
+    { id: "cover2", name: "Cover 2 Sink", call: "cover2", description: "Two-high shell; rally to short throws." },
+    { id: "quarters", name: "Quarters Match", call: "quarters", description: "Four deep defenders; limit explosive passes." },
+    { id: "cover1", name: "Cover 1 Man", call: "cover1", description: "Tight man coverage with a deep safety." },
+    { id: "edge_storm", name: "Edge Storm", call: "edge_storm", description: "Bring pressure off the edge." },
+    { id: "sim_lb", name: "Simulated Pressure", call: "sim_lb", description: "Show pressure, rush four, disguise coverage." },
+    { id: "run_commit", name: "Run Commit", call: "run_commit", description: "Crowd the box against the run." }
+  ];
   function pick(sim) {
     var kind = sim && sim.kind === "run" ? "run" : "pass";
     var list = all().filter(function (p) { return p.kind === kind; });
@@ -95,11 +108,23 @@
     return list[hash(call + ":" + (sim && sim.playIndex) + ":" + (sim && sim.quarter)) % list.length];
   }
   function byId(id) { var l = all(); for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i]; return null; }
+  function callFor(id) { return OFF_CALLS[id] || null; }
+  function byCall(call) {
+    var l = all();
+    for (var i = 0; i < l.length; i++) if (OFF_CALLS[l[i].id] === call) return l[i];
+    return null;
+  }
+  function choices(side) {
+    if (side === "defense") return DEFENSE_PLAYS.map(function (p) { return Object.assign({}, p); });
+    return all().map(function (p) {
+      return Object.assign({}, p, { engineCall: OFF_CALLS[p.id] || (p.kind === "run" ? "power" : "quick_game"), formationName: FORMATIONS[p.formation].name });
+    });
+  }
   function addPlay(play) {
     if (!play || !play.id || !FORMATIONS[play.formation] || !play.assign) throw new Error("A play needs id, a known formation, and assignments");
     Object.keys(play.assign).forEach(function (slot) { if (!FORMATIONS[play.formation].slots[slot]) throw new Error("Unknown slot " + slot); });
     custom = custom.filter(function (p) { return p.id !== play.id; }).concat([play]);
     return play;
   }
-  root.AFAPlaybook = { FORMATIONS: FORMATIONS, DEFENSE: DEF, PLAYS: PLAYS, all: all, pick: pick, byId: byId, addPlay: addPlay };
+  root.AFAPlaybook = { FORMATIONS: FORMATIONS, DEFENSE: DEF, PLAYS: PLAYS, DEFENSE_PLAYS: DEFENSE_PLAYS, all: all, pick: pick, byId: byId, byCall: byCall, callFor: callFor, choices: choices, addPlay: addPlay };
 })(typeof window !== "undefined" ? window : globalThis);

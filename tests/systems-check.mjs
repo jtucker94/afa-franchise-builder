@@ -239,6 +239,30 @@ try {
   status.steps.reload = resumed;
   if (!resumed || !/accepted/i.test(resumed.inbox || "")) throw new Error("reload did not restore the accepted trade");
 
+  const saveProbe = "quota-recovery-" + Date.now();
+  const forcedSave = await evalJson("JSON.stringify((function(){var st=FB.getState();st.saveRecoveryFixture={marker:'" + saveProbe + "',week:17,teams:Object.keys(st.rosters||{}).length};Object.defineProperty(localStorage,'setItem',{configurable:true,value:function(key,value){if(String(key).indexOf('afa-gm-franchise-builder-v029')===0)throw new DOMException('Quota exceeded','QuotaExceededError');return Storage.prototype.setItem.call(localStorage,key,value);}});var b=document.getElementById('btn-save-anywhere');if(b)b.click();return{clicked:!!b,fixture:st.saveRecoveryFixture};})())");
+  status.steps.quotaSaveAttempt = forcedSave;
+  if (!forcedSave || !forcedSave.clicked) throw new Error("could not trigger manual save under forced localStorage quota failure");
+  await wait(1000);
+  const backupProbe = await evalJson("JSON.stringify((function(){window.__saveRecoveryDbProbe=null;var req=indexedDB.open('afa-gm-franchise-builder-idb',1);req.onsuccess=function(){var tx=req.result.transaction('saves','readonly');var g=tx.objectStore('saves').get('afa-gm-franchise-builder-v029');g.onsuccess=function(){window.__saveRecoveryDbProbe=!!(g.result&&String(g.result).indexOf('" + saveProbe + "')>=0);};g.onerror=function(){window.__saveRecoveryDbProbe=false;};};req.onerror=function(){window.__saveRecoveryDbProbe=false;};return{started:true};})())");
+  for (let i = 0; i < 20; i++) {
+    await wait(100);
+    const checked = await evalJson("JSON.stringify(window.__saveRecoveryDbProbe)");
+    if (checked !== null) break;
+  }
+  const backedUp = await evalJson("JSON.stringify(window.__saveRecoveryDbProbe)");
+  status.steps.quotaBackup = { setup: backupProbe, stored: backedUp };
+  if (backedUp !== true) throw new Error("quota-failed save was not written to IndexedDB");
+  await send("Page.navigate", { url: "http://127.0.0.1:8765/" }, sessionId);
+  let recovered = null;
+  for (let i = 0; i < 30; i++) {
+    await wait(300);
+    recovered = await evalJson("JSON.stringify((function(){var st=window.FB&&FB.getState();return st&&st.saveRecoveryFixture?{marker:st.saveRecoveryFixture.marker,week:st.saveRecoveryFixture.week,teams:st.saveRecoveryFixture.teams}:null;})())");
+    if (recovered) break;
+  }
+  status.steps.quotaRecovery = recovered;
+  if (!recovered || recovered.marker !== saveProbe || recovered.week !== 17) throw new Error("reload did not recover the newest IndexedDB franchise save");
+
   await evalJson("JSON.stringify((function(){var b=document.querySelector('#hub-nav [data-tab=home]'); if(b) b.click(); return true;})())");
   await wait(400);
   const home = await evalJson("JSON.stringify((function(){var st=window.FB.getState(); var week=Number(st.week)||1; var title=st.seasonDone?'season final':('week '+week+' upcoming'); var box=document.getElementById('home-matchup'); var news=document.getElementById('afa-news'); var text=((box&&box.innerText)||'').toLowerCase(); var feed=((news&&news.innerText)||'').toLowerCase(); return {title:text.indexOf(title)>=0, simulated:/simulated afa/.test(text), feed:/simulated afa|no simulated headlines/.test(feed), approval:!!document.getElementById('owner-approval'), recap:!!document.getElementById('btn-recap'), week:week};})())");
@@ -257,6 +281,26 @@ try {
   if (!culture || !culture.tag) throw new Error("culture page did not open");
   if (!culture.approval || !culture.recap || !culture.export || !culture.seat) throw new Error("owner approval did not move to the team tab");
   if (!culture.locker) throw new Error("locker room is missing from the team tab");
+
+  await evalJson("JSON.stringify((function(){window.__careersResolve=null; window.__careersOriginal=AFALazy.careers; AFALazy.careers=function(){return new Promise(function(resolve){window.__careersResolve=resolve;});}; var b=document.querySelector('#hub-nav [data-tab=players]'); if(b) b.click(); return !!(b&&document.getElementById('players-tab')&&window.__careersResolve);})())");
+  const rosterBeforeLateLoad = await evalJson("JSON.stringify((function(){var b=document.querySelector('#hub-nav [data-tab=roster]'); if(b) b.click(); return {tab:FB.getUi().hubTab, text:(document.getElementById('hub-body')||{}).innerText||''};})())");
+  await evalJson("JSON.stringify((function(){if(window.__careersResolve) window.__careersResolve(false); AFALazy.careers=window.__careersOriginal; return true;})())");
+  await wait(100);
+  const rosterAfterLateLoad = await evalJson("JSON.stringify({tab:FB.getUi().hubTab, text:(document.getElementById('hub-body')||{}).innerText||''})");
+  status.steps.playersLateLoad = { before: rosterBeforeLateLoad && rosterBeforeLateLoad.tab, after: rosterAfterLateLoad && rosterAfterLateLoad.tab, errorMessage: !!(rosterAfterLateLoad && /Player careers stayed unloaded/.test(rosterAfterLateLoad.text || '')) };
+  if (!rosterBeforeLateLoad || rosterBeforeLateLoad.tab !== "roster" || !rosterAfterLateLoad || rosterAfterLateLoad.tab !== "roster" || status.steps.playersLateLoad.errorMessage) throw new Error("late Players-tab load replaced the active hub tab");
+
+  await evalJson("JSON.stringify((function(){var s=document.querySelector('#hub-nav [data-tab=slate]'); if(s) s.click(); return true;})())");
+  await wait(100);
+  const scheduleSections = await evalJson("JSON.stringify((document.querySelector('#hub-body > .sec-links')||{}).getAttribute&&document.querySelector('#hub-body > .sec-links').getAttribute('data-section'))");
+  await evalJson("JSON.stringify((function(){var l=document.querySelector('#hub-nav [data-tab=standings]'); if(l) l.click(); return true;})())");
+  await wait(100);
+  const leagueSections = await evalJson("JSON.stringify((document.querySelector('#hub-body > .sec-links')||{}).getAttribute&&document.querySelector('#hub-body > .sec-links').getAttribute('data-section'))");
+  status.steps.sectionNavigation = { schedule: scheduleSections, league: leagueSections };
+  if (scheduleSections !== "schedule" || leagueSections !== "league") throw new Error("section links did not update when switching hub sections");
+
+  await evalJson("JSON.stringify((function(){var b=document.querySelector('#hub-nav [data-tab=culture]'); if(b) b.click(); return true;})())");
+  await wait(300);
   await shot("culture-providence-iphone");
   const saveClear = await evalJson("JSON.stringify((function(){var scroller=document.getElementById('hub-body'); if(scroller) scroller.scrollTop=scroller.scrollHeight; function box(el){if(!el) return null; var r=el.getBoundingClientRect(); var cs=getComputedStyle(el); return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,w:r.width,h:r.height,disp:cs.display};} function hit(a,b){if(!a||!b||a.disp==='none'||a.h<2||b.h<2) return false; return !(a.right<b.left||a.left>b.right||a.bottom<b.top||a.top>b.bottom);} var fab=box(document.getElementById('btn-save-anywhere')); var last=box(document.getElementById('btn-culture-home')); var ticker=box(document.getElementById('real-news-ticker')); var pause=box(document.querySelector('.rnt-btn')); return {fab:fab&&fab.disp, overlapLast:hit(fab,last), overlapTicker:hit(fab,ticker), overlapPause:hit(fab,pause)}; })())");
   status.steps.saveClear390 = saveClear;
@@ -269,6 +313,15 @@ try {
   await shot("culture-providence-360");
   await metrics(1280, 900);
   await shot("culture-providence-desktop");
+  const keyboardMenu = await evalJson("JSON.stringify((function(){var b=document.querySelector('#hub-nav [data-menu=league]'); if(!b||!window.AFAHubMenu) return null; AFAHubMenu.open('league',b); var p=document.querySelector('.hm-panel'); if(!p||p.hidden) return null; var first=p.querySelector('button'); if(first) first.focus(); document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); return {hidden:p.hidden,focusRestored:document.activeElement===b};})())");
+  status.steps.keyboardMenu = keyboardMenu;
+  if (!keyboardMenu || !keyboardMenu.hidden || !keyboardMenu.focusRestored) throw new Error("Escape did not close the menu and restore focus");
+  await metrics(390, 400);
+  const shortMenu = await evalJson("JSON.stringify((function(){var b=document.querySelector('#hub-nav [data-menu=league]'); if(!b||!window.AFAHubMenu) return null; AFAHubMenu.open('league',b); var p=document.querySelector('.hm-panel'); if(!p) return null; return {height:p.clientHeight,scrollHeight:p.scrollHeight,maxHeight:getComputedStyle(p).maxHeight,scrollable:p.scrollHeight>p.clientHeight,items:p.querySelectorAll('button').length};})())");
+  status.steps.shortViewportMenu = shortMenu;
+  if (!shortMenu || !shortMenu.scrollable || shortMenu.items < 5) throw new Error("long League menu is not scrollable in a short viewport");
+  await evalJson("JSON.stringify((function(){if(window.AFAHubMenu) window.AFAHubMenu.close(); return true;})())");
+  await metrics(1280, 900);
   const saveClearDesk = await evalJson("JSON.stringify((function(){var scroller=document.getElementById('hub-body'); if(scroller) scroller.scrollTop=scroller.scrollHeight; function box(el){if(!el) return null; var r=el.getBoundingClientRect(); var cs=getComputedStyle(el); return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,w:r.width,h:r.height,disp:cs.display};} function hit(a,b){if(!a||!b||a.disp==='none'||a.h<2||b.h<2) return false; return !(a.right<b.left||a.left>b.right||a.bottom<b.top||a.top>b.bottom);} var fab=box(document.getElementById('btn-save-anywhere')); var last=box(document.getElementById('btn-culture-home')); var ticker=box(document.getElementById('real-news-ticker')); return {overlapLast:hit(fab,last), overlapTicker:hit(fab,ticker)}; })())");
   status.steps.saveClearDesktop = saveClearDesk;
   if (!saveClearDesk || saveClearDesk.overlapLast || saveClearDesk.overlapTicker) throw new Error("save button covers the culture page on desktop");
@@ -285,6 +338,20 @@ try {
   await shot("text-drive-iphone");
   await metrics(1280, 900);
   await shot("text-drive-desktop");
+
+  const livePlaybook = await evalJson("JSON.stringify((function(){var home={id:'smoke-home',abbr:'HOM',name:'Smoke Home',nickname:'Home',primary:'#0a2a4a',secondary:'#ffffff',roster:AFAGameDay.makeDemoRoster(824,80)};var away={id:'smoke-away',abbr:'AWY',name:'Smoke Away',nickname:'Away',primary:'#8a1c1c',secondary:'#ffffff',roster:AFAGameDay.makeDemoRoster(825,80)};var live=AFAGameDay.createLiveGame(home,away,{seed:824,coachSide:'home',manualPlayCalling:true});var mount=document.getElementById('gameplay-smoke-mount');if(!mount){mount=document.createElement('div');mount.id='gameplay-smoke-mount';document.body.appendChild(mount);}var ctx={game:{id:'smoke-game',home:home.id,away:away.id},home:home,away:away,plays:live.plays,pendingCall:live.pending,coachSide:'home',records:{},weekGames:[],teamById:function(){return null;}};mount.innerHTML=AFALiveGame.render(ctx);window.__systemsLiveFixture={home:home,away:away,live:live,ctx:ctx};return{field:!!mount.querySelector('.lg-snap-field'),options:mount.querySelectorAll('[data-live-call]').length,players:mount.querySelectorAll('.lg-player').length};})())");
+  status.steps.livePlaybookDesktop = livePlaybook;
+  if (!livePlaybook || !livePlaybook.field || livePlaybook.options < 6 || livePlaybook.players !== 22) throw new Error("live-game fixture did not render both teams and multi-play options");
+  await metrics(390, 844);
+  const livePhone = await evalJson("JSON.stringify((function(){var grid=document.querySelector('#gameplay-smoke-mount .lg-play-options'); var buttons=[].slice.call(document.querySelectorAll('#gameplay-smoke-mount [data-live-call]')); return {options:buttons.length, gridFit:!!(grid&&grid.scrollWidth<=grid.clientWidth+1), touchTargets:buttons.every(function(b){return b.getBoundingClientRect().height>=44;})};})())");
+  status.steps.livePlaybookPhone = livePhone;
+  if (!livePhone || livePhone.options < 6 || !livePhone.gridFit || !livePhone.touchTargets) throw new Error("live-game playbook does not fit or provide touch-sized options on phone");
+  await shot("live-game-playbook-iphone");
+  const snapResult = await evalJson("JSON.stringify((function(){var f=window.__systemsLiveFixture;var mount=document.getElementById('gameplay-smoke-mount');var selected=mount.querySelector('[data-live-call]');var before=f.live.plays.length;var offense=f.live.pending&&f.live.pending.situation&&f.live.pending.situation.possession===f.live.pending.coachSide;var choice={};if(selected)choice[offense?'off':'def']=selected.getAttribute('data-live-call');var playbook=mount.querySelector('[data-live-playbook-id]');if(offense&&playbook)choice.playbookId=playbook.getAttribute('data-live-playbook-id');if(selected)f.live.decide(choice);f.ctx.plays=f.live.plays;f.ctx.pendingCall=f.live.pending;mount.innerHTML=AFALiveGame.render(f.ctx);return{field:!!mount.querySelector('.lg-snap-field'),snapCards:mount.querySelectorAll('.lg-card').length,headline:(mount.querySelector('.lg-snap-result')||{}).textContent||'',snapDelta:f.live.plays.length-before};})())");
+  status.steps.liveSnapResult = snapResult;
+  if (!snapResult || !snapResult.field || snapResult.snapCards < 2 || !snapResult.headline || snapResult.snapDelta !== 1) throw new Error("calling a live play did not append and render exactly one resolved snap");
+  await metrics(1280, 900);
+  await shot("live-game-playbook-desktop");
 
   async function checkTheme(id, primary, tab, shotName) {
     await evalJson("JSON.stringify((function(){var s=document.getElementById('hub-team-select'); if(!s) return false; s.value='" + id + "'; s.dispatchEvent(new Event('change')); var tab=document.querySelector('#hub-nav [data-tab=" + tab + "]'); if(tab) tab.click(); return true;})())");

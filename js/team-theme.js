@@ -74,7 +74,7 @@
     el.setAttribute("data-team", team.id || "");
     if (body) body.classList.add("team-themed");
     if (logo && team.logo) {
-      logo.src = "logos/" + team.logo;
+      logo.src = typeof team.logoData === "string" && team.logoData.length <= 180000 && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(team.logoData) ? team.logoData : "logos/" + team.logo;
       logo.alt = (team.city ? team.city + " " : "") + (team.nick || "team") + " logo";
       logo.hidden = false;
     }

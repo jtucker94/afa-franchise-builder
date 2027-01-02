@@ -8,6 +8,8 @@
   var SLOT_COUNT = 3;
   var DB_NAME = "afa-gm-franchise-builder-idb";
   var STORE = "saves";
+  var BACKUP_DB = "afa-franchise-save-backup-v1";
+  var BACKUP_STORE = "slots";
   var LEGACY = [
     "afa-gm-franchise-builder-v028", "afa-gm-franchise-builder-v027", "afa-gm-franchise-builder-v026",
     "afa-gm-franchise-builder-v025", "afa-gm-franchise-builder-v024", "afa-gm-franchise-builder-v023",
@@ -30,6 +32,7 @@
   ];
   var cache = {};
   var dbPromise = null;
+  var backupPromise = null;
   var pending = Promise.resolve();
 
   function slotKey(slot) {
@@ -63,6 +66,39 @@
       if (parsed.version) return { version: parsed.version, savedAt: parsed.savedAt || 0, state: parsed, ui: null };
       return null;
     } catch (e) { return null; }
+  }
+
+  function savedAtOf(raw, fallback) {
+    var parsed = parseSave(raw);
+    return Number((parsed && parsed.savedAt) || fallback || 0) || 0;
+  }
+
+  function lightingOf(st) {
+    var out = {};
+    Object.keys((st && st.stadiums) || {}).forEach(function (id) {
+      out[id] = st.stadiums[id] && st.stadiums[id].lighting || null;
+    });
+    return out;
+  }
+
+  function savesMatch(aRaw, bRaw) {
+    var a = parseSave(aRaw);
+    var b = parseSave(bRaw);
+    if (!a || !b || !a.state || !b.state) return false;
+    function scores(st) {
+      return (st.schedule || []).map(function (week) {
+        return (week || []).map(function (g) {
+          return [g && g.home, g && g.away, g && g.hs, g && g.as, !!(g && g.played)];
+        });
+      });
+    }
+    return a.state.userTeamId === b.state.userTeamId
+      && (a.state.week || 1) === (b.state.week || 1)
+      && JSON.stringify(a.state.rosters || {}) === JSON.stringify(b.state.rosters || {})
+      && JSON.stringify(scores(a.state)) === JSON.stringify(scores(b.state))
+      && JSON.stringify(a.state.weeklyPrep || null) === JSON.stringify(b.state.weeklyPrep || null)
+      && JSON.stringify(a.state.prospectBoards || null) === JSON.stringify(b.state.prospectBoards || null)
+      && JSON.stringify(lightingOf(a.state)) === JSON.stringify(lightingOf(b.state));
   }
 
   function pointerFor(slot, parsed) {
@@ -390,6 +426,53 @@
     });
   }
 
+  function openBackupDb() {
+    if (backupPromise) return backupPromise;
+    var factory = idbFactory();
+    if (!factory) {
+      backupPromise = Promise.resolve(null);
+      return backupPromise;
+    }
+    backupPromise = new Promise(function (resolve) {
+      var req;
+      try { req = factory.open(BACKUP_DB, 1); } catch (e) { resolve(null); return; }
+      req.onupgradeneeded = function () {
+        var db = req.result;
+        if (!db.objectStoreNames.contains(BACKUP_STORE)) db.createObjectStore(BACKUP_STORE, { keyPath: "key" });
+      };
+      req.onsuccess = function () { resolve(req.result); };
+      req.onerror = function () { resolve(null); };
+    });
+    return backupPromise;
+  }
+
+  function readBackup(key) {
+    return openBackupDb().then(function (db) {
+      if (!db || !db.objectStoreNames.contains(BACKUP_STORE)) return null;
+      return new Promise(function (resolve) {
+        try {
+          var req = db.transaction(BACKUP_STORE, "readonly").objectStore(BACKUP_STORE).get(key);
+          req.onsuccess = function () { resolve(req.result || null); };
+          req.onerror = function () { resolve(null); };
+        } catch (e) { resolve(null); }
+      });
+    });
+  }
+
+  function deleteBackup(key) {
+    return openBackupDb().then(function (db) {
+      if (!db || !db.objectStoreNames.contains(BACKUP_STORE)) return false;
+      return new Promise(function (resolve) {
+        try {
+          var tx = db.transaction(BACKUP_STORE, "readwrite");
+          tx.objectStore(BACKUP_STORE).delete(key);
+          tx.oncomplete = function () { resolve(true); };
+          tx.onerror = function () { resolve(false); };
+        } catch (e) { resolve(false); }
+      });
+    });
+  }
+
   function idbDel(key) {
     return openDb().then(function (db) {
       if (!db) return false;
@@ -516,41 +599,47 @@
 
   function migrateSlot(slot) {
     var key = slotKey(slot);
-    return idbGet(key).then(function (idbRaw) {
-      if (idbRaw && parseSave(idbRaw)) {
-        remember(slot, idbRaw);
-        var local = readLocal(key);
-        if (local && !isPointer(local) && parseSave(local)) {
-          writePointer(slot, idbRaw);
-        } else if (!local) {
-          writePointer(slot, idbRaw);
-        }
-        return idbRaw;
-      }
-      var legacy = localFullSave(slot);
-      if (!legacy) return null;
-      var parsed = parseSave(legacy);
-      if (!parsed) return null;
-      var compact = JSON.stringify(compactPayload(parsed));
+    return Promise.all([idbGet(key), readBackup(key)]).then(function (pair) {
+      var canonical = pair[0] && parseSave(pair[0]) ? pair[0] : null;
+      var backup = pair[1] && pair[1].raw && parseSave(pair[1].raw) ? pair[1] : null;
+      var local = localFullSave(slot);
+      var candidates = [];
+      if (canonical) candidates.push({ source: "canonical", raw: canonical, at: savedAtOf(canonical) });
+      if (backup) candidates.push({ source: "backup", raw: backup.raw, at: savedAtOf(backup.raw, backup.savedAt) });
+      if (local) candidates.push({ source: "local", raw: local, at: savedAtOf(local) });
+      if (!candidates.length) return null;
+      candidates.sort(function (a, b) { return b.at - a.at; });
+      var winner = candidates[0];
+      var compact = JSON.stringify(compactPayload(parseSave(winner.raw)));
       remember(slot, compact);
+
+      function retireOldCopies(verifiedRaw) {
+        if (!savesMatch(verifiedRaw, winner.raw) && !savesMatch(verifiedRaw, compact)) return false;
+        writePointer(slot, verifiedRaw);
+        if (slot === 1) LEGACY.forEach(removeLocal);
+        if (backup) return deleteBackup(key).then(function () { return true; });
+        return true;
+      }
+
+      if (canonical && winner.source === "canonical" && savesMatch(canonical, compact)) {
+        return Promise.resolve(retireOldCopies(canonical)).then(function () { return canonical; });
+      }
+
       return idbPut(key, compact).then(function (ok) {
         if (!ok) {
-          remember(slot, legacy);
-          return legacy;
+          remember(slot, winner.raw);
+          return winner.raw;
         }
         return idbGet(key).then(function (back) {
-          var verified = parseSave(back);
-          if (!verified || !verified.state) {
-            remember(slot, legacy);
-            return legacy;
+          if (!back || !savesMatch(back, winner.raw)) {
+            remember(slot, winner.raw);
+            return winner.raw;
           }
-          writePointer(slot, back);
-          if (slot === 1) LEGACY.forEach(removeLocal);
-          return back;
+          return Promise.resolve(retireOldCopies(back)).then(function () { return back; });
         });
       }).catch(function () {
-        remember(slot, legacy);
-        return legacy;
+        remember(slot, winner.raw);
+        return winner.raw;
       });
     });
   }
@@ -570,7 +659,7 @@
     var key = slotKey(slot);
     delete cache[key];
     removeLocal(key);
-    return idbDel(key);
+    return idbDel(key).then(function () { return deleteBackup(key); });
   }
 
   function summaryFromRaw(raw) {
