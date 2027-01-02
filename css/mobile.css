@@ -1191,3 +1191,23 @@
 @media (orientation: portrait) and (max-width: 800px) {
   .sideline-grid { grid-template-columns: 1fr; }
 }
+
+/* ===== v0.1.63: compact sticky top bar on phones ===== */
+@media (max-width: 900px) {
+  .topbar {
+    position: sticky; top: 0; z-index: 30;
+    min-height: 0;
+    padding: 6px 10px;
+    gap: 8px;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    background: linear-gradient(90deg, rgba(11,22,48,.96), rgba(14,35,64,.94) 55%, rgba(15,59,36,.94));
+  }
+  .topbar .brand-lock img { width: 26px; height: 26px; }
+  .topbar .brand-lock .titles strong { font-size: 15px; }
+  .topbar .btn { min-height: 40px; padding: 6px 10px; }
+  .topbar .phase-chip { font-size: 11px; padding: 3px 8px; }
+}
+@media (max-width: 480px) {
+  .topbar .brand-lock .titles span { display: none; } /* compact: badge + name only */
+}

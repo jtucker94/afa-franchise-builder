@@ -1,17 +1,11 @@
 /* v0.1.21 "Broadcast Retro" art pass — Madden/ESPN broadcast look with light retro texture.
  * Shared by desktop and iPhone (no layout/size changes; colors, type, texture only). */
 :root {
-  --bg: #060b16;            /* midnight navy */
-  --bg-2: #0a1322;
-  --panel: #0f1a2b;
-  --panel-2: #13223a;
-  --line: #243653;
-  --line-2: #33496b;
-  --field: #0f3b24;          /* deep field green */
+  --field: #0f3b24;   /* deep field green */
   --field-2: #16532f;
-  --ember: #d9622b;          /* retro broadcast orange, used sparingly */
-  --slab: "Alfa Slab One", "Rockwell", "Georgia", serif;  /* titles only */
+  --ember: #d9622b;   /* retro broadcast orange, used sparingly */
 }
+
 body {
   background:
     radial-gradient(1200px 600px at 85% -10%, rgba(224,177,69,0.08), transparent 60%),

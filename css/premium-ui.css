@@ -1,20 +1,4 @@
-/* Gridlock AFA visual refresh — premium broadcast / franchise-room language. */
-:root {
-  --bg: #070c13;
-  --bg-2: #0c1420;
-  --panel: #111c29;
-  --panel-2: #172433;
-  --line: rgba(157, 181, 207, .16);
-  --line-2: rgba(173, 198, 225, .28);
-  --gold: #e9b849;
-  --gold-2: #ffe09a;
-  --gold-dim: #8c6b2c;
-  --text: #f3f6fb;
-  --muted: #a2b0c1;
-  --faint: #718196;
-  --shadow: 0 18px 54px rgba(0,0,0,.42);
-  --radius: 14px;
-}
+/* v0.1.63: tokens moved to css/style.css :root (single source). */
 body {
   background:
     radial-gradient(ellipse at 12% 0%, rgba(26, 77, 109, .18), transparent 36rem),
@@ -166,4 +150,90 @@ body {
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+
+/* ============================================================
+   v0.1.63 appearance system — buttons, tables, states, motion
+   (tokens live in style.css :root; this file loads last)
+   ============================================================ */
+
+/* --- Buttons: one system (default=secondary, primary, danger, ghost) --- */
+.btn {
+  min-height: 38px;
+  padding: 8px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  background: linear-gradient(150deg, var(--panel-2), var(--panel));
+  color: var(--text);
+  font-family: var(--font);
+  font-weight: 600;
+  font-size: var(--fs-sm);
+  letter-spacing: .02em;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  transition: transform var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease), opacity var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+}
+.btn:hover { transform: translateY(-1px); box-shadow: var(--shadow); }
+.btn:active { transform: translateY(0) scale(.98); box-shadow: var(--shadow-sm); }
+.btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.btn:disabled, .btn[aria-disabled="true"] { opacity: .45; pointer-events: none; }
+.btn[aria-busy="true"] { opacity: .7; pointer-events: none; }
+.btn[aria-busy="true"]::after {
+  content: ""; display: inline-block; width: 12px; height: 12px; margin-left: 8px;
+  border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%;
+  vertical-align: -2px; animation: afa-spin 700ms linear infinite;
+}
+@keyframes afa-spin { to { transform: rotate(360deg); } }
+.btn-primary, .btn-sim {
+  background: linear-gradient(150deg, var(--gold-2), var(--gold));
+  border-color: var(--gold-dim);
+  color: #14100a;
+}
+.btn-danger {
+  background: linear-gradient(150deg, #f08a7d, var(--loss));
+  border-color: #a03a30; color: #fff;
+}
+.btn-ghost { background: transparent; border-color: transparent; box-shadow: none; color: var(--muted); }
+.btn-ghost:hover { color: var(--text); background: rgba(255,255,255,.06); box-shadow: none; }
+
+/* 44px tap targets on touch devices */
+@media (hover: none) and (pointer: coarse) {
+  .btn, .btn-sm, .hm-top { min-height: 44px; }
+}
+
+/* --- Panels / tables: zebra rows, sticky headers, tabular numbers --- */
+.panel { border-radius: var(--radius); box-shadow: var(--shadow-sm); }
+.panel-h { border-bottom: 2px solid var(--gold-dim); }
+.panel table thead th, table thead th {
+  position: sticky; top: 0; z-index: 2;
+  background: var(--panel-2);
+  border-bottom: 2px solid var(--line-2);
+}
+.panel tbody tr:nth-child(even), table tbody tr:nth-child(even) { background: rgba(255,255,255,.028); }
+.panel tbody tr:hover, table tbody tr:hover { background: rgba(224,177,69,.07); }
+td, th, .ovr, .phase-chip, .pick-clock, .coach-step-num, .stat, .num,
+.cap-chip, .hm-panel td { font-variant-numeric: tabular-nums; }
+
+/* --- Empty / loading states for lists --- */
+.empty-state {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: var(--space-2); padding: var(--space-6) var(--space-4);
+  color: var(--muted); text-align: center; font-size: var(--fs-md);
+}
+.empty-state::before {
+  content: "\1F3AF"; font-size: 22px; opacity: .55;
+}
+.empty-state strong { color: var(--text); font-family: var(--display); letter-spacing: .04em; }
+.scroll-bank:empty::after, .panel-b:empty::after {
+  content: "Nothing here yet.";
+  display: block; padding: var(--space-6) var(--space-4);
+  color: var(--faint); text-align: center;
+}
+
+/* --- Motion: transform/opacity only, reduced-motion respected --- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important; animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important; scroll-behavior: auto !important;
+  }
 }

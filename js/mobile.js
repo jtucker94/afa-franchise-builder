@@ -251,7 +251,7 @@
   /* ---------- Mobile copy: Click → Tap ---------- */
   function patchMobileCopy(root) {
     if (!isMobile() || !root) return;
-    root.querySelectorAll(".panel-h span, .panel-h .help, .help").forEach((el) => {
+    root.querySelectorAll(".panel-h span, .panel-h .help, .help, .skip-hint, .draft-open-skip").forEach((el) => {
       if (!el || el.dataset.tapPatched) return;
       const t = el.textContent || "";
       if (/click/i.test(t) || /hover/i.test(t)) {
@@ -261,9 +261,17 @@
           .replace(/Tap or hover for scout card/gi, "Tap for scout card")
           .replace(/TAP OR HOVER FOR SCOUT CARD/g, "TAP FOR SCOUT CARD")
           .replace(/Click to add/gi, "Tap to add")
-          .replace(/CLICK TO ADD/g, "TAP TO ADD");
+          .replace(/CLICK TO ADD/g, "TAP TO ADD")
+          .replace(/\bClick\b/g, "Tap")
+          .replace(/\bCLICK\b/g, "TAP");
         el.dataset.tapPatched = "1";
       }
+    });
+    // Static hints and titles in index.html
+    root.querySelectorAll("[title]").forEach((el) => {
+      const t = el.getAttribute("title") || "";
+      if (/click/i.test(t)) el.setAttribute("title", t.replace(/\bClick\b/g, "Tap").replace(/\bCLICK\b/g, "TAP"));
+      el.dataset.tapPatched = "1";
     });
     // Static draft panel header in index.html
     const poolHint = document.querySelector("#draft-tab-board .panel-h span");
