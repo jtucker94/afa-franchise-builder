@@ -85,7 +85,7 @@
 
   function freshState() {
     return {
-      version: "0.1.62",
+      version: "0.1.64",
       phase: "menu",
       mode: null,
       userTeamId: null,
@@ -279,72 +279,40 @@
     });
     return AFADraft.clashesWithAny(p, owned);
   }
-  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.62";
-  const SAVE_DB_NAME = "afa-franchise-save-backup-v1";
-  const SAVE_DB_STORE = "slots";
-  let saveDbPromise = null;
-  let saveWriteQueue = Promise.resolve();
-  let saveFallbackSequence = 0;
-  let saveFallbackNoticeShown = false;
-  let saveFallbackFailureNoticeShown = false;
+  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.64";
   let lastSaveAt = 0;
   let saveTimer = null;
   let saveQueued = false;
-
-  function openSaveDatabase() {
-    if (!window.indexedDB) return Promise.reject(new Error("IndexedDB is unavailable"));
-    if (!saveDbPromise) {
-      saveDbPromise = new Promise((resolve, reject) => {
-        let request;
-        try { request = window.indexedDB.open(SAVE_DB_NAME, 1); }
-        catch (e) { reject(e); return; }
-        request.onupgradeneeded = () => {
-          const db = request.result;
-          if (!db.objectStoreNames.contains(SAVE_DB_STORE)) db.createObjectStore(SAVE_DB_STORE, { keyPath: "key" });
-        };
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error || new Error("Could not open browser save storage"));
-        request.onblocked = () => reject(new Error("Browser save storage is blocked"));
-      }).catch((e) => { saveDbPromise = null; throw e; });
-    }
-    return saveDbPromise;
-  }
-
-  function readFallbackSave(key) {
-    return openSaveDatabase().then((db) => new Promise((resolve, reject) => {
-      let request;
-      try { request = db.transaction(SAVE_DB_STORE, "readonly").objectStore(SAVE_DB_STORE).get(key); }
-      catch (e) { reject(e); return; }
-      request.onsuccess = () => resolve(request.result || null);
-      request.onerror = () => reject(request.error || new Error("Could not read browser save backup"));
-    }));
-  }
-
-  function writeFallbackSave(key, raw, savedAt) {
-    const write = saveWriteQueue.catch(() => {}).then(() => openSaveDatabase()).then((db) => new Promise((resolve, reject) => {
-      let tx;
-      try {
-        tx = db.transaction(SAVE_DB_STORE, "readwrite");
-        tx.objectStore(SAVE_DB_STORE).put({ key: key, raw: raw, savedAt: savedAt });
-      } catch (e) { reject(e); return; }
-      tx.oncomplete = () => resolve(true);
-      tx.onerror = () => reject(tx.error || new Error("Could not write browser save backup"));
-      tx.onabort = () => reject(tx.error || new Error("Browser save backup was interrupted"));
-    }));
-    saveWriteQueue = write;
-    return write;
-  }
-
-  function storedSaveTime(raw) {
-    try { const parsed = JSON.parse(raw); return Number(parsed && parsed.savedAt) || 0; } catch (e) { return 0; }
-  }
-
-  function usableSave(raw) {
+  let saveFailToastShown = false;
+  function readSlotRaw(slot) {
+    if (window.AFASaveStore) return AFASaveStore.readRaw(slot);
     try {
-      const parsed = JSON.parse(raw);
-      const savedState = parsed && parsed.state && parsed.version ? parsed.state : parsed;
-      return !!(savedState && /^0\.1(\.\d+)?$/.test(String(savedState.version || parsed.version || "")));
-    } catch (e) { return false; }
+      let raw = localStorage.getItem(slotKey(slot));
+      if (!raw && slot === 1) { for (const k of LEGACY_STORAGE) { raw = localStorage.getItem(k); if (raw) break; } }
+      return raw;
+    } catch (e) { return null; }
+  }
+  function findSavedGame(saved) {
+    if (!saved || !saved.home || !saved.away) return saved || null;
+    const weeks = state.schedule || [];
+    for (let w = 0; w < weeks.length; w++) {
+      const hit = (weeks[w] || []).find((g) => g && g.home === saved.home && g.away === saved.away);
+      if (hit) return hit;
+    }
+    const po = state.playoffs;
+    if (po) {
+      const games = [];
+      if (po.championship) games.push(po.championship);
+      Object.keys(po.conferences || {}).forEach((conf) => {
+        const row = po.conferences[conf] || {};
+        (row.wildcard || []).forEach((g) => games.push(g));
+        (row.divisional || []).forEach((g) => games.push(g));
+        if (row.conference) games.push(row.conference);
+      });
+      const hit = games.find((g) => g && g.home === saved.home && g.away === saved.away);
+      if (hit) return hit;
+    }
+    return saved;
   }
 
   function save(opts) {
@@ -365,6 +333,8 @@
       try {
         if (window.AFASeasonIntegrity) state.playerState = AFASeasonIntegrity.capturePlayerState(allPlayersList());
       } catch (e) { /* player state stays on the live objects */ }
+      if (Array.isArray(state.cpuLog) && state.cpuLog.length > 40) state.cpuLog = state.cpuLog.slice(-40);
+      if (Array.isArray(state.leagueNews) && state.leagueNews.length > 40) state.leagueNews = state.leagueNews.slice(0, 40);
       lastSaveAt = Math.max(Date.now(), lastSaveAt + 1);
       const payload = {
         version: APP_VERSION,
@@ -372,61 +342,38 @@
         state: state,
         ui: snapshotUi()
       };
-      // v0.1.45: full play-by-play (~2 MB a game) and replay timelines are rebuilt on
-      // demand, so they never go into localStorage. Before this, one simulated week
-      // pushed the save past the browser quota and every later save silently failed,
-      // so a reload jumped back to the last good save (week 1).
-      const user = state.userTeamId;
-      const levels = [
-        function (k, v) { return k === "pbp" || k === "timeline" ? undefined : v; },
-        function (k, v) {
-          if (k === "pbp" || k === "timeline") return undefined;
-          if ((k === "box" || k === "statRows") && this && this.home && this.home !== user && this.away !== user) return undefined;
-          return v;
-        },
-        function (k, v) { return k === "pbp" || k === "timeline" || k === "box" || k === "statRows" ? undefined : v; }
-      ];
-      let saved = false;
-      let lastErr = null;
-      let fallbackRaw = null;
-      let trimLevel = 0;
-      for (let i = 0; i < levels.length && !saved; i++) {
-        const lvl = levels[i];
+      // Finished games keep the score, compact box totals, and the summary line.
+      // Play-by-play, timelines, drive charts, and win-probability series rebuild on demand.
+      const compact = window.AFASaveStore ? AFASaveStore.compactPayload(payload) : payload;
+      const raw = JSON.stringify(compact, function (k, v) {
+        if (k === "pbp" || k === "timeline" || k === "plays" || k === "driveChart" || k === "wpSeries") return undefined;
+        return v;
+      });
+      const manual = !!(opts && opts.manual);
+      const spot = opts && opts.manualSpot ? opts.manualSpot : null;
+      const done = (ok) => {
+        if (ok) {
+          saveFailToastShown = false;
+          if (manual) toast("Saved exactly here — " + (spot || describeSaveSpot()));
+          return true;
+        }
+        console.warn("AFA save failed");
+        if (manual || !saveFailToastShown) {
+          saveFailToastShown = true;
+          try { toast("Save failed: browser storage is full or unavailable. Keep this page open and free device storage before retrying."); } catch (e) {}
+        }
+        return false;
+      };
+      if (window.AFASaveStore) {
+        return AFASaveStore.writeRaw(activeSlot, raw, { quiet: !manual }).then(done).catch(() => done(false));
+      }
+      try { localStorage.setItem(slotKey(activeSlot), raw); return done(true); }
+      catch (e) {
         try {
-          state.saveTrim = i;
-          const raw = JSON.stringify(payload, function (k, v) { return lvl.call(this, k, v); });
-          if (!fallbackRaw) { fallbackRaw = raw; trimLevel = i; }
           localStorage.setItem(slotKey(activeSlot), raw);
-          saved = true;
-          state.saveTrim = i;
-        } catch (e) { lastErr = e; }
+          return done(true);
+        } catch (e2) { return done(false); }
       }
-      if (!saved) {
-        console.warn("AFA local save storage is full; trying browser database backup", lastErr);
-        if (!fallbackRaw) throw lastErr || new Error("Could not serialize save data");
-        const sequence = ++saveFallbackSequence;
-        const saveKey = slotKey(activeSlot);
-        const manual = !!(opts && opts.manual);
-        const spot = opts && opts.manualSpot ? opts.manualSpot : describeSaveSpot();
-        writeFallbackSave(saveKey, fallbackRaw, payload.savedAt).then(() => {
-          if (sequence !== saveFallbackSequence) return;
-          if (manual) toast("Saved exactly here — " + spot + " (browser database backup).");
-          else if (!saveFallbackNoticeShown) {
-            saveFallbackNoticeShown = true;
-            toast("Local storage is full; franchise progress is saved in the browser database.");
-          }
-        }).catch((e) => {
-          console.warn("AFA browser database save failed", e);
-          if (sequence === saveFallbackSequence && (manual || !saveFallbackFailureNoticeShown)) {
-            if (!manual) saveFallbackFailureNoticeShown = true;
-            toast("Save failed: browser storage is full or unavailable. Keep this page open and free device storage before retrying.");
-          }
-        });
-        state.saveTrim = trimLevel;
-        return "pending";
-      }
-      saveFallbackSequence++;
-      return true;
     } catch (e) { console.warn("AFA save error", e); }
     return false;
   }
@@ -434,27 +381,13 @@
   async function load() {
     try {
       readActiveSlot();
-      const key = slotKey(activeSlot);
-      let localRaw = null;
-      try { localRaw = localStorage.getItem(key); } catch (e) { /* continue with IndexedDB */ }
-      let raw = usableSave(localRaw) ? localRaw : null;
-      let fallback = null;
-      try { fallback = await readFallbackSave(key); } catch (e) { /* localStorage remains the fallback */ }
-      if (fallback && usableSave(fallback.raw) && Number(fallback.savedAt || storedSaveTime(fallback.raw)) > storedSaveTime(raw)) {
-        raw = fallback.raw;
-        try { localStorage.setItem(key, raw); } catch (e) { /* recovered save remains in IndexedDB */ }
+      if (window.AFASaveStore && AFASaveStore.hydrate) {
+        try { await AFASaveStore.hydrate(); } catch (e) { /* fall through to whatever the store can still read */ }
       }
-      if (!raw && activeSlot === 1) {
-        for (const k of LEGACY_STORAGE) {
-          try {
-            const legacy = localStorage.getItem(k);
-            if (usableSave(legacy)) { raw = legacy; break; }
-          } catch (e) { /* try the next legacy key */ }
-        }
-      }
+      let raw = readSlotRaw(activeSlot);
       if (!raw) return false;
-      lastSaveAt = Math.max(lastSaveAt, storedSaveTime(raw), Number(fallback && fallback.savedAt) || 0);
-      const parsed = JSON.parse(raw);
+      if (window.AFASaveStore && AFASaveStore.isPointer(raw)) return false;
+      const parsed = window.AFASaveStore ? AFASaveStore.parseSave(raw) : JSON.parse(raw);
       if (!parsed) return false;
       let savedState = null;
       let savedUi = null;
@@ -517,6 +450,9 @@
       try { restorePlayerState(); } catch (e) { console.warn("player state", e); }
       try { dropRetiredFromLeague(); } catch (e) { console.warn("retired sweep", e); }
       try { enforceUniquePlayers(); } catch (e) { console.warn("dedupe", e); }
+      if (window.AFASaveStore && state.playerStats) state.playerStats = AFASaveStore.compactPlayerStats(state.playerStats);
+      if (state.lastWatchedGame) state.lastWatchedGame = findSavedGame(state.lastWatchedGame);
+      try { lastSaveAt = Math.max(lastSaveAt, Number(parsed.savedAt) || 0); } catch (e) {}
       return true;
     } catch (e) {
       return false;
@@ -550,8 +486,6 @@
       void fab.offsetWidth;
       fab.classList.add("flash");
     }
-    if (result === true) toast("Saved exactly here — " + spot);
-    else if (result === false) toast("Save failed: browser storage is full or unavailable. Keep this page open and free device storage before retrying.");
   }
 
   function hasProgress() {
@@ -1175,10 +1109,11 @@
 
   function slotSummary(slot) {
     try {
-      const raw = localStorage.getItem(slotKey(slot));
+      const raw = readSlotRaw(slot) || (function () { try { return localStorage.getItem(slotKey(slot)); } catch (e) { return null; } })();
       if (!raw) return "Empty";
-      const parsed = JSON.parse(raw);
-      const saved = parsed && parsed.state ? parsed.state : parsed;
+      const summary = window.AFASaveStore ? AFASaveStore.summaryFromRaw(raw) : null;
+      const parsed = summary ? null : JSON.parse(raw);
+      const saved = summary || (parsed && parsed.state ? parsed.state : parsed);
       const team = saved && saved.userTeamId ? teamById(saved.userTeamId) : null;
       const week = saved && saved.seasonDone ? "Season final" : ("Week " + ((saved && saved.week) || 1));
       const label = team ? displayName(team) : (saved && saved.mode === "all32" ? "All 32 clubs" : "Saved league");
@@ -1213,7 +1148,8 @@
     const next = Math.max(1, Math.min(SLOT_COUNT, slot | 0));
     saveSlotSwitchQueue = saveSlotSwitchQueue.catch(() => {}).then(async () => {
       if (next === activeSlot) return;
-      if (hasProgress() || localStorage.getItem(slotKey(activeSlot))) save();
+      if (hasProgress() || readSlotRaw(activeSlot) || localStorage.getItem(slotKey(activeSlot))) save();
+      if (window.AFASaveStore && AFASaveStore.flush) await AFASaveStore.flush();
       writeActiveSlot(next);
       if (!(await load())) {
         state = freshState();
@@ -1226,15 +1162,10 @@
   }
 
   async function backupCurrentSlot() {
-    save();
-    await saveWriteQueue.catch(() => {});
-    let raw = null;
-    try { raw = localStorage.getItem(slotKey(activeSlot)); } catch (e) { /* try IndexedDB */ }
-    try {
-      const fallback = await readFallbackSave(slotKey(activeSlot));
-      if (fallback && usableSave(fallback.raw) && storedSaveTime(fallback.raw) > storedSaveTime(raw)) raw = fallback.raw;
-    } catch (e) { /* an existing local save can still be exported */ }
-    if (!raw) { toast("This slot is empty."); return; }
+    save({ manual: true });
+    if (window.AFASaveStore && AFASaveStore.flush) await AFASaveStore.flush();
+    const raw = readSlotRaw(activeSlot);
+    if (!raw || (window.AFASaveStore && AFASaveStore.isPointer(raw))) { toast("This slot is empty."); return; }
     const blob = new Blob([raw], { type: "application/json" });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
@@ -1251,7 +1182,12 @@
         const parsed = JSON.parse(String(reader.result || ""));
         const saved = parsed && parsed.state ? parsed : (parsed && parsed.version ? { version: parsed.version, state: parsed } : null);
         if (!saved || !saved.state) throw new Error("bad file");
-        localStorage.setItem(slotKey(activeSlot), JSON.stringify(saved.state ? saved : parsed));
+        const packed = JSON.stringify(saved.state ? saved : parsed);
+        if (window.AFASaveStore) {
+          await AFASaveStore.writeRaw(activeSlot, packed, { quiet: false });
+        } else {
+          localStorage.setItem(slotKey(activeSlot), packed);
+        }
         if (!(await load())) throw new Error("could not load");
         toast("Restored backup into slot " + activeSlot + ".");
         renderMenu();
@@ -3192,10 +3128,30 @@
       const st = ensurePlayerSeasonStats(line.playerId);
       st.season = state.seasonYear || state.draftYear || st.season;
       st.games = (st.games || 0) + (line.games || 1);
-      Object.keys(line).forEach((k) => {
-        if (k === "playerId" || k === "name" || k === "pos" || k === "number" || k === "games") return;
-        if (typeof line[k] === "number") st[k] = (Number(st[k]) || 0) + line[k];
-      });
+      const add = (key, n) => { if (n) st[key] = (Number(st[key]) || 0) + n; };
+      add("attempts", line.attempts);
+      add("completions", line.completions);
+      add("passing_yards", line.passing_yards);
+      add("passing_tds", line.passing_tds);
+      add("passing_interceptions", line.passing_interceptions);
+      add("sacks_suffered", line.sacks_suffered);
+      add("sack_yards_lost", line.sack_yards_lost);
+      add("carries", line.carries);
+      add("rushing_yards", line.rushing_yards);
+      add("rushing_tds", line.rushing_tds);
+      add("targets", line.targets);
+      add("receptions", line.receptions);
+      add("receiving_yards", line.receiving_yards);
+      add("receiving_tds", line.receiving_tds);
+      add("fumbles_total", line.fumbles_total);
+      add("def_tackles_solo", line.def_tackles_solo);
+      add("def_tackle_assists", line.def_tackle_assists);
+      add("def_sacks", line.def_sacks);
+      add("def_interceptions", line.def_interceptions);
+      add("fg_made", line.fg_made);
+      add("fg_att", line.fg_att);
+      add("pat_made", line.pat_made);
+      add("pat_att", line.pat_att);
       // aliases used by older accrue path
       if (line.passing_yards) st.passYds = (st.passYds || 0) + line.passing_yards;
       if (line.passing_tds) st.passTd = (st.passTd || 0) + line.passing_tds;
@@ -4626,7 +4582,7 @@
     g.pbp = result.plays;
     g.box = result.boxScore;
     g.attribution = result.attribution;
-    g.timeline = result.timeline || (window.AFAGameDay && AFAGameDay.buildTimeline ? AFAGameDay.buildTimeline(result) : null);
+    g.timeline = wantTimeline ? (result.timeline || (window.AFAGameDay && AFAGameDay.buildTimeline ? AFAGameDay.buildTimeline(result) : null)) : null;
     g.injuries = result.injuries;
     g.stadium = result.stadium;
     g.totals = result.totals;
@@ -4635,10 +4591,14 @@
     // Full play lists run ~2 MB a game. Keep one in memory (your latest game) so a
     // phone does not hold hundreds of MB after a few simulated weeks.
     if (isUserGame || wantTimeline || opts.keepPbp) {
-      if (state.lastWatchedGame && state.lastWatchedGame !== g) { state.lastWatchedGame.pbp = null; }
+      if (state.lastWatchedGame && state.lastWatchedGame !== g) {
+        state.lastWatchedGame.pbp = null;
+        state.lastWatchedGame.timeline = null;
+      }
       state.lastWatchedGame = g;
     } else {
       g.pbp = null;
+      g.timeline = null;
     }
 
     g.statRows = window.AFAFranchise ? AFAFranchise.statRows([].concat(
@@ -4916,6 +4876,7 @@
     movePlayer(deal.to, deal.from, deal.receive[0]);
     if (!state.cpuLog) state.cpuLog = [];
     state.cpuLog.push({ week: state.week, from: deal.from, to: deal.to, text: deal.text, simulated: true });
+    if (state.cpuLog.length > 40) state.cpuLog = state.cpuLog.slice(-40);
     logTransaction("cpu-trade", deal.text);
   }
 
@@ -5972,7 +5933,7 @@
       <div class="panel-h"><strong>AFA map</strong><span class="help">Real cities</span></div>
       <div class="panel-b">
         <div class="usa-map" id="usa-map" role="group" aria-label="Map of the United States with AFA clubs at their real cities">
-          <img class="usa-map-img" src="assets/usa-map.svg?v=077" alt="" aria-hidden="true">
+          <img class="usa-map-img" src="assets/usa-map.svg?v=083" alt="" aria-hidden="true">
           <svg class="usa-map-lines" viewBox="0 0 900 530" preserveAspectRatio="none" aria-hidden="true">${leaders}</svg>
           ${dots}
           ${tags}
@@ -8737,6 +8698,7 @@
   function resetLeague() {
     if (!window.confirm("Erase save slot " + activeSlot + " and return to the menu?")) return;
     try { localStorage.removeItem(slotKey(activeSlot)); } catch (e) {}
+    if (window.AFASaveStore) AFASaveStore.removeSlot(activeSlot);
     state = freshState();
     save();
     ui.selectedTeam = null;
@@ -9050,7 +9012,8 @@
     seedGradesAndContracts, simRestOfSeason, endSeasonRecalibrate, simGame, legacySimGame,
     ensureStadiums, ensureDynasty, dynastyEndSeason, stadiumOffseason, runPlayoffs, playoffResult, ensureCoachPool, clearLeagueInjuries, hireReplacementCoach, refillRostersFromFA, rebuildFreeAgency, syncCoachToDynasty, watchLiveGame, picksOwnedBy, ensurePicks, generateSchedule, validateSchedule, SEASON_WEEKS, GAMES_PER_TEAM,
     teamCapHit, playerTradeValue, cutPlayer, signPlayer, queueTrade, getState: () => state, getUi: () => ui, showScoutCard, hideScoutCard, bindScoutHover,
-    foldStatLines, teamPower, AFA_CAP, hashStr, TEAMS: () => TEAMS, rosterOf, playerById, setDepthOrder, playersAtPos, simToWeek
+    foldStatLines, teamPower, AFA_CAP, hashStr, TEAMS: () => TEAMS, rosterOf, playerById, setDepthOrder, playersAtPos, simToWeek,
+    save, load, flushSave: function () { return window.AFASaveStore ? AFASaveStore.flush() : Promise.resolve(true); }
   };
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);

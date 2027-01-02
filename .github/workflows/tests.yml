@@ -61,3 +61,5 @@ jobs:
         run: node tests/stadium-preview.test.mjs
       - name: Franchise objectives
         run: node tests/franchise-objectives.test.mjs
+      - name: Save store
+        run: node tests/save-store.test.mjs
