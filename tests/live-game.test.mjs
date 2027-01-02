@@ -127,9 +127,9 @@ const brand = fs.readFileSync(root + "js/brand.js", "utf8");
 const sw = fs.readFileSync(root + "sw.js", "utf8");
 const index = fs.readFileSync(root + "index.html", "utf8");
 check(app.includes('const STORAGE = "afa-gm-franchise-builder-v029"'), "save key changed");
-check(brand.includes('VERSION: "0.1.62"'), "brand version was not bumped");
-check(/SW_VERSION = "v\d+"/.test(sw) && sw.includes("gameday/playbook.js?v=076"), "service worker cache/version did not include the playbook");
-check(index.includes('gameday/playbook.js?v=076') && index.indexOf("gameday/playbook.js") < index.indexOf("gameday/replay.js"), "app did not load the playbook before the replay renderer");
+check(brand.includes('VERSION: "0.1.63"'), "brand version was not bumped");
+check(/SW_VERSION = "v\d+"/.test(sw) && sw.includes("gameday/playbook.js?v=077"), "service worker cache/version did not include the playbook");
+check(index.includes('gameday/playbook.js?v=077') && index.indexOf("gameday/playbook.js") < index.indexOf("gameday/replay.js"), "app did not load the playbook before the replay renderer");
 check(app.includes("liveGameHTML") && app.includes("keepPbp") && app.includes("manualPlayCalling: true"), "game day does not preserve a full log and manual play-calling mode");
 check(app.includes('simGame(next.game, { timeline: false, keepPbp: true })') && app.includes('data-live-call-name'), "quick sim or play-call button wiring is missing");
 
