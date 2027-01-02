@@ -70,7 +70,7 @@ const supply = {};
 PLAYERS.forEach((p) => { supply[p.pos] = (supply[p.pos] || 0) + 1; });
 
 check(appSrc.includes('const STORAGE = "afa-gm-franchise-builder-v029"'), "save key changed");
-check(appSrc.includes('version: "0.1.66"'), "display version not 0.1.66");
+check(appSrc.includes('version: "0.1.67"'), "display version not 0.1.67");
 check(appSrc.includes("/^0\\.1(\\.\\d+)?$/"), "load no longer accepts older 0.1.x saves");
 check(appSrc.includes("AFADraft.commitPick"), "app makePick does not call commitPick");
 check(appSrc.includes("AFADraft.recommend("), "app recommend does not call the engine");

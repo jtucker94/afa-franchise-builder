@@ -2585,3 +2585,86 @@ body.team-themed .rnt-kicker {
 }
 @keyframes skipIn { 0%, 30% { opacity: 0; } 45%, 85% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { #screen-boot .splash-wrap { animation-duration: 5s; transform: none !important; } }
+
+/* ===== v0.1.67: centered full splash logo and scrollable start screen ===== */
+body #app #screen-boot.active {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100vh !important;
+  height: 100dvh !important;
+  max-height: none !important;
+  padding: env(safe-area-inset-top, 0px) 16px env(safe-area-inset-bottom, 0px) 16px !important;
+  box-sizing: border-box;
+  overflow: visible;
+}
+body #app #screen-boot .splash-wrap {
+  flex: 0 0 auto;
+  align-self: center;
+  width: min(88vw, 520px);
+  max-width: 100%;
+  margin: auto;
+  overflow: visible;
+}
+body #app #screen-boot img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+  object-fit: contain;
+  object-position: center;
+}
+body #app > .team-corner-logo {
+  position: fixed;
+}
+body.screen-boot-active #club-bar { display: none !important; }
+
+body #app #screen-menu.active {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: center;
+  width: 100%;
+  height: 100vh !important;
+  height: 100dvh !important;
+  min-height: 100vh;
+  min-height: 100dvh;
+  max-height: none !important;
+  box-sizing: border-box;
+  padding: calc(24px + env(safe-area-inset-top, 0px)) calc(12px + env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom) + 96px) calc(12px + env(safe-area-inset-left, 0px)) !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch !important;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y pinch-zoom !important;
+  pointer-events: auto;
+}
+body #app #screen-menu > * {
+  flex: 0 0 auto;
+}
+body #app #screen-menu > .menu-card {
+  flex: 0 0 auto;
+  height: auto;
+  min-height: auto;
+  max-height: none;
+  max-width: 100%;
+  margin-top: auto;
+  margin-bottom: auto;
+  overflow: hidden;
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  body #app #screen-menu.active {
+    align-items: stretch;
+    padding-top: calc(6px + env(safe-area-inset-top, 0px)) !important;
+  }
+  body #app #screen-boot .splash-wrap {
+    width: min(88vw, 520px, 150vh);
+  }
+}
