@@ -103,9 +103,9 @@ const brand = fs.readFileSync(root + "js/brand.js", "utf8");
 const sw = fs.readFileSync(root + "sw.js", "utf8");
 const index = fs.readFileSync(root + "index.html", "utf8");
 check(app.includes('const STORAGE = "afa-gm-franchise-builder-v029"'), "slot 1 save key changed");
-check(brand.includes('VERSION: "0.1.65"'), "brand version is not 0.1.65");
-check(sw.includes('SW_VERSION = "v84"'), "service worker is not v84");
-check(index.includes("js/save-store.js?v=084"), "save store is not loaded");
+check(brand.includes('VERSION: "0.1.66"'), "brand version is not 0.1.66");
+check(sw.includes('SW_VERSION = "v85"'), "service worker is not v84");
+check(index.includes("js/save-store.js?v=085"), "save store is not loaded");
 check(app.includes("AFASaveStore.compactPayload") && app.includes("AFASaveStore.hydrate"), "app does not use the save store");
 
 const storeSandbox = loadStore();

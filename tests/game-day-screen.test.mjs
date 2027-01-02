@@ -16,7 +16,7 @@ const check = (cond, msg) => { if (!cond) failures.push(msg); };
 
 /* ---- Menus: Game Day lives only under SCHEDULE; no duplicates ---- */
 check(!/home: \[\["home", "Home"\], \["sim", "Play Week"\]/.test(hub), "HOME still lists Play Week");
-check(/schedule: \[\["slate", "Schedule"\], \["gameday", "Game Day"\]\]/.test(hub), "SCHEDULE menu is missing the Game Day entry");
+check(/\["slate", "Schedule"\], \["gameday", "Game Day"\]/.test(hub), "Game Day entry is missing from the season/schedule group");
 check(!/\["gameplan", "Gameplan"\]/.test(hub), "separate Gameplan menu item still present");
 check(!/\["sim", "Play Week"\]/.test(hub), "a Play Week menu item is still present");
 

@@ -27,7 +27,7 @@ check(app.includes("ui.slateWeek = n") && !app.includes("state.week = n"), "brow
 const logo = fs.readFileSync(root + "assets/gridlock-afa-logo.svg", "utf8");
 check(logo.includes('fill="#ffffff">GRIDLOCK</text>') && !logo.includes("textLength=\"700\""), "splash GRIDLOCK is not a solid white wordmark");
 const hub = fs.readFileSync(root + "js/hub-menu.js", "utf8");
-check(hub.includes("home:") && hub.includes("team:") && hub.includes("schedule:") && hub.includes("league:") && hub.includes("roster:"), "top menu tabs are not all dropdowns");
+check(["home", "roster", "season", "frontoffice", "team"].every((id) => hub.includes('{ id: "' + id + '", label:')), "nav does not have the five tabs Home, Roster, Season, Front Office, Team");
 check(app.includes("seasonHistory") && app.includes("state.playerStats = {}"), "season rollover does not archive history and reset stats");
 
 import vm from "vm";

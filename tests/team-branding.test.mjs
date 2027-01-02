@@ -19,9 +19,9 @@ check(app.includes('delete state.teamBranding[team.id]'), "reset does not remove
 check(app.includes('type="color"') && app.includes('brand-color-primary') && app.includes('brand-color-secondary'), "both color pickers are not rendered");
 check(app.includes('accept="image/png,image/jpeg,image/webp"'), "logo upload is missing supported image formats");
 check((menu.match(/\["branding",\s*"Branding"\]/g) || []).length === 2, "Branding is not reachable from both Team navigation surfaces");
-check(html.includes('data-tab="branding"') && html.includes('css/team-branding.css?v=084'), "branding destination or stylesheet is not loaded");
-check(/const SW_VERSION = "v\d+"/.test(sw) && sw.includes('"./css/team-branding.css?v=084"'), "service worker does not precache the new stylesheet in the current release");
-check(brand.includes('VERSION: "0.1.65"'), "app version did not advance for branding release");
+check(html.includes('data-tab="branding"') && html.includes('css/team-branding.css?v=085'), "branding destination or stylesheet is not loaded");
+check(/const SW_VERSION = "v\d+"/.test(sw) && sw.includes('"./css/team-branding.css?v=085"'), "service worker does not precache the new stylesheet in the current release");
+check(brand.includes('VERSION: "0.1.66"'), "app version did not advance for branding release");
 
 const styleProps = Object.create(null);
 const attrs = Object.create(null);
