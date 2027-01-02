@@ -14,18 +14,18 @@ const hubMenu = fs.readFileSync(root + "js/hub-menu.js", "utf8");
 const hubMenuCss = fs.readFileSync(root + "css/hub-menu.css", "utf8");
 
 check(app.includes('const STORAGE = "afa-gm-franchise-builder-v029"'), "slot 1 save key changed");
-check(brand.includes('VERSION: "0.1.65"'), "brand version is not 0.1.65");
+check(brand.includes('VERSION: "0.1.66"'), "brand version is not 0.1.66");
 check(/const SW_VERSION = "v\d+"/.test(sw), "service worker version is missing or malformed");
 const mobileCss = fs.readFileSync(root + "css/mobile.css", "utf8");
 check(mobileCss.includes("overflow-y: auto") && mobileCss.includes("-webkit-overflow-scrolling: touch"), "mobile screens lack native vertical scrolling");
 check(mobileCss.includes("max-height: 100%") && mobileCss.includes("flex: 1 1 0%"), "mobile screens are not constrained to the app viewport");
-check(index.includes("?v=084") && !index.includes("?v=077"), "index cache query was not bumped");
-check(index.includes("css/mobile.css?v=084") && sw.includes("./css/mobile.css?v=084"), "updated mobile stylesheet is not versioned and precached");
+check(index.includes("?v=085") && !index.includes("?v=077"), "index cache query was not bumped");
+check(index.includes("css/mobile.css?v=085") && sw.includes("./css/mobile.css?v=085"), "updated mobile stylesheet is not versioned and precached");
 check(mobileCss.includes("calc(8px + var(--safe-bottom))") && mobileCss.includes("#screen-story .story-copy"), "landscape setup screens do not respect safe areas");
 check(!index.includes("careers/careers-data.js"), "careers data still loads on first paint");
 check(!index.includes("js/stats-2025.js"), "stats-2025 still loads on first paint");
 check(!index.includes("js/workspace-ui.js"), "workspace still loads on first paint");
-check(index.includes("js/lazy-load.js?v=084") && index.includes("js/season-integrity.js?v=084") && index.includes("js/save-store.js?v=084"), "new boot helpers missing");
+check(index.includes("js/lazy-load.js?v=085") && index.includes("js/season-integrity.js?v=085") && index.includes("js/save-store.js?v=085"), "new boot helpers missing");
 check(sw.includes("no background revalidation"), "service worker still revalidates versioned assets");
 check(app.includes("capturePlayerState") && app.includes("restorePlayerState"), "player state is not saved and restored");
 check(fs.readFileSync(root + "js/save-store.js", "utf8").includes('afa-franchise-save-backup-v1') && app.includes("AFASaveStore.hydrate"), "startup does not migrate the browser database backup");
@@ -38,7 +38,8 @@ check(app.includes("tradeDeadAcceleration"), "trade cap projection ignores dead 
 check(app.includes("/^0\\.1(\\.\\d+)?$/"), "old 0.1.x saves are not accepted");
 check(app.includes("const canUpdatePlayersView = () => ui.hubTab === \"players\"") && app.includes("if (!canUpdatePlayersView()) return;"), "late Players-tab load can overwrite another hub tab");
 check(hubMenu.includes("data-section=\"' + key + '\"") && hubMenu.includes("existing.getAttribute(\"data-section\") !== section"), "section navigation does not update when changing hub sections");
-check(hubMenu.includes("function close(restoreFocus)") && hubMenu.includes("close(true);"), "Escape does not restore focus to the menu trigger");
+check(hubMenu.includes('document.querySelectorAll("#hub-nav .hm-top[data-tab]")') && !index.includes('hm-top" data-tab="home" data-menu'), "top tabs are not plain one-tap buttons");
+check(hubMenu.includes('if (e.key !== "Escape") return;'), "Escape does not close the Settings menu");
 check(hubMenuCss.includes("max-height: calc(100vh - 12px)") && hubMenuCss.includes("overflow-y: auto"), "long dropdown menus cannot scroll on short viewports");
 
 const sandbox = { window: {}, console };

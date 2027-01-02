@@ -85,7 +85,7 @@
 
   function freshState() {
     return {
-      version: "0.1.65",
+      version: "0.1.66",
       phase: "menu",
       mode: null,
       userTeamId: null,
@@ -279,7 +279,7 @@
     });
     return AFADraft.clashesWithAny(p, owned);
   }
-  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.65";
+  const APP_VERSION = (window.AFA_BRAND && window.AFA_BRAND.VERSION) || "0.1.66";
   let lastSaveAt = 0;
   let saveTimer = null;
   let saveQueued = false;
@@ -5025,6 +5025,11 @@
     return ui.viewTeamId || state.userTeamId || TEAMS[0].id;
   }
 
+  window.AFANavigate = function (page) {
+    ui.hubTab = page;
+    renderHub();
+  };
+
   function renderHub() {
     if (window._gdReplay) { try { window._gdReplay.destroy(); } catch (e) {} window._gdReplay = null; }
     // Old saves may already be on hub while the founding draft era is still open
@@ -5106,6 +5111,7 @@
     else body.innerHTML = renderLeagueHomeHTML(vt);
 
     bindHubEvents();
+    if (window.AFAHubMenu) { try { AFAHubMenu.sync(ui.hubTab); } catch (e) {} } /* nav chrome goes in after the page body is drawn */
     if (ui.hubTab === "branding") bindBrandingEvents(vt);
     bindScoutHover(body);
     try { updateClubBar(); } catch (e) {}
@@ -5932,7 +5938,7 @@
       <div class="panel-h"><strong>AFA map</strong><span class="help">Real cities</span></div>
       <div class="panel-b">
         <div class="usa-map" id="usa-map" role="group" aria-label="Map of the United States with AFA clubs at their real cities">
-          <img class="usa-map-img" src="assets/usa-map.svg?v=084" alt="" aria-hidden="true">
+          <img class="usa-map-img" src="assets/usa-map.svg?v=085" alt="" aria-hidden="true">
           <svg class="usa-map-lines" viewBox="0 0 900 530" preserveAspectRatio="none" aria-hidden="true">${leaders}</svg>
           ${dots}
           ${tags}
@@ -7601,7 +7607,9 @@
     }
     document.querySelectorAll("[data-home-tab]").forEach((b) => {
       b.onclick = () => {
-        ui.hubTab = b.getAttribute("data-home-tab");
+        const _navPage = b.getAttribute("data-home-tab");
+        if (window.AFA && AFA.nav) { AFA.nav.go(_navPage); return; }
+        ui.hubTab = _navPage;
         renderHub();
       };
     });
@@ -8997,6 +9005,8 @@
     $("search-players").oninput = (e) => { ui.query = e.target.value; renderDraft(); };
     document.querySelectorAll("#hub-nav [data-tab]").forEach((b) => {
       b.onclick = () => {
+        if (window.AFA && AFA.nav && b.classList.contains("hm-top")) return; /* hub-menu.js routes top tabs */
+        if (window.AFA && AFA.nav) { AFA.nav.go(b.getAttribute("data-tab")); return; }
         ui.hubTab = b.getAttribute("data-tab");
         document.querySelectorAll("#hub-nav details").forEach((d) => { d.open = false; });
         renderHub();
