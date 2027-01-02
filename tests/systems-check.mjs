@@ -244,7 +244,7 @@ try {
   status.steps.quotaSaveAttempt = forcedSave;
   if (!forcedSave || !forcedSave.clicked) throw new Error("could not trigger manual save under forced localStorage quota failure");
   await wait(1000);
-  const backupProbe = await evalJson("JSON.stringify((function(){window.__saveRecoveryDbProbe=null;var req=indexedDB.open('afa-franchise-save-backup-v1',1);req.onsuccess=function(){var tx=req.result.transaction('slots','readonly');var all=tx.objectStore('slots').getAll();all.onsuccess=function(){window.__saveRecoveryDbProbe=(all.result||[]).some(function(x){return x.raw&&x.raw.indexOf('" + saveProbe + "')>=0;});};};req.onerror=function(){window.__saveRecoveryDbProbe=false;};return{started:true};})())");
+  const backupProbe = await evalJson("JSON.stringify((function(){window.__saveRecoveryDbProbe=null;var req=indexedDB.open('afa-gm-franchise-builder-idb',1);req.onsuccess=function(){var tx=req.result.transaction('saves','readonly');var g=tx.objectStore('saves').get('afa-gm-franchise-builder-v029');g.onsuccess=function(){window.__saveRecoveryDbProbe=!!(g.result&&String(g.result).indexOf('" + saveProbe + "')>=0);};g.onerror=function(){window.__saveRecoveryDbProbe=false;};};req.onerror=function(){window.__saveRecoveryDbProbe=false;};return{started:true};})())");
   for (let i = 0; i < 20; i++) {
     await wait(100);
     const checked = await evalJson("JSON.stringify(window.__saveRecoveryDbProbe)");
